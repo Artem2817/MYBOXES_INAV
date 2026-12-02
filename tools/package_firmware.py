@@ -75,6 +75,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=tuple(BOARDS),
+                        help="Package only these boards; default: all boards")
     parser.add_argument("--revision", type=int, default=1)
     args = parser.parse_args()
     if args.revision < 1:
@@ -85,7 +87,8 @@ def main():
     version = upstream_release.split("-", 1)[0]
     project_commit = git_revision(Path(__file__).resolve().parents[1], "rev-parse", "HEAD")
 
-    for board, (target, identifier, board_name) in BOARDS.items():
+    for board in dict.fromkeys(args.boards):
+        target, identifier, board_name = BOARDS[board]
         tag = f"myboxh743-{board}-{version}-r{args.revision}-dev"
         filename = f"inav_{version}_{target}.hex"
         source = args.checkout / "build-mybox" / filename

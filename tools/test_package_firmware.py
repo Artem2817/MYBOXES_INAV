@@ -1,6 +1,12 @@
 """Exercise rejection of corrupt and mismatched release HEX files."""
 
 import unittest
+import json
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+
+import package_firmware
 
 from package_firmware import verify_hex
 
@@ -33,3 +39,30 @@ class FirmwareHexTests(unittest.TestCase):
     def test_requires_eof(self):
         with self.assertRaisesRegex(ValueError, "EOF"):
             verify_hex(b"\n".join(self.valid[:-1]), "MBM1")
+
+
+class SelectedBoardPackagingTests(unittest.TestCase):
+    def test_v2_release_does_not_read_or_package_v1(self):
+        with tempfile.TemporaryDirectory() as temp:
+            checkout = Path(temp) / "checkout"
+            build = checkout / "build-mybox"
+            build.mkdir(parents=True)
+            output = Path(temp) / "release"
+            for board in ("mini-v2", "mini-v2-vib"):
+                target, identifier, _ = package_firmware.BOARDS[board]
+                vector = bytes.fromhex("0000012011000008") + identifier.encode() + b"\0"
+                content = [record(4, 0, b"\x08\x00"), record(0, 0, vector),
+                           record(0, 16, b"\0\0"), record(1, 0)]
+                (build / f"inav_9.1.0_{target}.hex").write_bytes(b"\n".join(content))
+            line = {"upstream_tag": "9.1.0", "branch": "inav-9", "inav_major": 9}
+            argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
+                    "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
+            with patch("sys.argv", argv), patch.object(package_firmware, "load_line", return_value=line), \
+                    patch.object(package_firmware, "check_checkout", return_value="upstream"), \
+                    patch.object(package_firmware, "git_revision", return_value="source"):
+                package_firmware.main()
+            self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
+            for board in ("mini-v2", "mini-v2-vib"):
+                manifest = json.loads((output / board / "manifest.json").read_text())
+                self.assertEqual(manifest["board"], board)
+                self.assertEqual(manifest["revision"], 18)
