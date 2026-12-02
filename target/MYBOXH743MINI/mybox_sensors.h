@@ -21,3 +21,14 @@ void myboxSensorsInit(void);
 void myboxSensorsUpdate(void);
 bool myboxImuSample(uint8_t index, int16_t *temperatureDeciC);
 bool myboxBarometerSample(uint8_t index, int32_t *pressurePa);
+
+
+typedef struct {
+    int16_t temperatureDeciC;
+    uint16_t outputDeciPercent;
+    uint8_t targetC;
+    uint8_t state;
+    bool pinOn;
+} myboxHeaterStatus_t;
+
+void myboxHeaterGetStatus(myboxHeaterStatus_t *status);

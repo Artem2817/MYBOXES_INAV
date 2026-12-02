@@ -74,6 +74,12 @@ jobs:
       - name: Test ICM-42670-P, dual SPA06-003 and MS4525 bus probing
         run: python3 tools/check_sensor_drivers.py upstream
 
+      - name: Test main IMU roll orientation
+        run: python3 tools/check_imu_alignment.py upstream
+
+      - name: Test ArduPilot-compatible heater control
+        run: python3 tools/check_heater_control.py upstream
+
       - name: Test Mini v2 Vib IMU failover
         run: python3 tools/check_imu_failover.py upstream
 

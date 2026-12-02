@@ -1327,7 +1327,7 @@ index a0813bd..f77fa1b 100644
  
  #endif
 diff --git a/src/main/fc/cli.c b/src/main/fc/cli.c
-index 9bb2c77..7b92197 100644
+index 9bb2c77..6d54ee3 100644
 --- a/src/main/fc/cli.c
 +++ b/src/main/fc/cli.c
 @@ -24,6 +24,9 @@
@@ -1446,10 +1446,21 @@ index 9bb2c77..7b92197 100644
      UNUSED(cmdline);
  
      char buf[MAX(FORMATTED_DATE_TIME_BUFSIZE, SETTING_MAX_NAME_LENGTH)];
-@@ -4144,6 +4199,26 @@ static void cliStatus(char *cmdline)
+@@ -4144,6 +4199,37 @@ static void cliStatus(char *cmdline)
  #endif // for if at32
  #endif // for SITL
  
++#ifdef USE_MYBOX_V2_SENSORS
++    myboxHeaterStatus_t heater;
++    myboxHeaterGetStatus(&heater);
++    static const char *const heaterStates[] = { "OFF", "ACTIVE", "SENSOR ERROR", "TEMP LIMIT" };
++    const int temperature = heater.temperatureDeciC;
++    cliPrintLinef("MYBOX heater: target %u C, IMU %s%d.%d C, output %u.%u%%, GPIO %s, %s",
++        heater.targetC, temperature < 0 ? "-" : "", abs(temperature) / 10, abs(temperature) % 10,
++        heater.outputDeciPercent / 10, heater.outputDeciPercent % 10, heater.pinOn ? "ON" : "OFF",
++        heater.state < ARRAYLEN(heaterStates) ? heaterStates[heater.state] : "UNKNOWN");
++#endif
++
 +#ifdef USE_MYBOX_VIB
 +    cliPrintLinef("MYBOX active IMU: %d (preferred %d)",
 +        sensors(SENSOR_GYRO) ? myboxActiveImuIndex() : -1, gyroConfig()->gyro_to_use);
@@ -1534,7 +1545,7 @@ index 4ca125d..1e854c0 100755
  }
  #endif
 diff --git a/src/main/fc/settings.yaml b/src/main/fc/settings.yaml
-index 4e8affb..01d1908 100644
+index 4e8affb..425a79c 100644
 --- a/src/main/fc/settings.yaml
 +++ b/src/main/fc/settings.yaml
 @@ -2,7 +2,7 @@ tables:
@@ -1580,7 +1591,7 @@ index 4e8affb..01d1908 100644
 +      - name: mybox_heater_target
 +        description: "IMU heater target in degrees C. 0 disables heating."
 +        field: heaterTargetC
-+        default_value: 0
++        default_value: 40
 +        min: 0
 +        max: 45
 +      - name: mybox_baro_to_use

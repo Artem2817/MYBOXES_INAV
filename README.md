@@ -4,9 +4,9 @@
 
 | Плата | INAV 9.1 Stable | INAV 9.1 Dev | INAV 10 Dev |
 |---|---|---|---|
-| Mini | r15 | r15 | r17 |
-| Mini v2 | r15 | r15 | r17 |
-| Mini v2 Vib | r15 | r16 | r18 |
+| Mini | r15 | r17 | r19 |
+| Mini v2 | r15 | r17 | r19 |
+| Mini v2 Vib | r15 | r17 | r19 |
 
 Новые r16 для INAV 9 и r18 для INAV 10 относятся только к Mini v2 Vib: автоматический переход на резервную IMU включён по умолчанию. Подробнее: [IMU-FAILOVER.ru.md](IMU-FAILOVER.ru.md).
 
@@ -16,6 +16,8 @@
 - [Работа с ветками и выпуск обновления](BRANCHES.ru.md)
 - [Текущие планы](ROADMAP.ru.md)
 - [MyboxDiag](https://github.com/Artem2817/MYBOXES_Diag)
+
+[r17: подогрев и ориентация v2](HEATER-IMU.ru.md). Заводская цель 40 °C, PI как у ArduPilot, мощность 0–100%; основная IMU v2 перевёрнута на 180° по крену.
 
 Источник истины — файлы этой ветки: target/, board-support.patch, release-line.json и tools/. Полные исходники закреплены точным коммитом из release-line.json. Исторические дополнительные патчи находятся в archive/legacy-patches/ и не участвуют в текущей сборке.
 
