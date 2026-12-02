@@ -3,14 +3,13 @@
 
 #ifdef USE_MYBOX_V2_SENSORS
 #include "mybox_sensors.h"
-#include "mybox_rcin.h"
-#include "mybox_sbus_pulse.h"
+#include "mybox_heater_control.h"
+#include "drivers/time.h"
 #include "common/maths.h"
 #include "config/parameter_group_ids.h"
 #include "drivers/accgyro/accgyro_icm42670.h"
 #include "drivers/accgyro/accgyro_icm45686.h"
 #include "drivers/io.h"
-#include "drivers/timer.h"
 #include "fc/settings.h"
 #include "sensors/gyro.h"
 #ifdef USE_MYBOX_VIB
@@ -27,18 +26,15 @@ PG_RESET_TEMPLATE(myboxSensorConfig_t, myboxSensorConfig,
 );
 
 enum {
-    HEATER_MAX_DUTY = MYBOX_TIM2_PERIOD / 5,
-    HEATER_MAX_TEMP_DECIC = 500,
-    HEATER_MIN_TEMP_DECIC = -400,
     ICM45686_ID_REGISTER = 0x72,
     ICM45686_ID = 0xe9,
     ICM42670_ID_REGISTER = 0x75,
     ICM42670_ID = 0x67,
 };
 
-// Keep PA15 out of the motor/servo timer list so timer overrides cannot reassign the heater.
-static const timerHardware_t heaterHardware = DEF_TIM(TIM2, CH1, PA15, TIM_USE_ANY, 0, 0);
-static volatile timCCR_t *heaterCompare;
+// PA15 is independent of motor/servo timers and the RCIN TIM2 time base.
+static IO_t heaterIO;
+static myboxHeaterControl_t heaterControl;
 static bool imuValid[2];
 static int16_t imuTemperature[2];
 static uint8_t activeImu;
@@ -81,15 +77,10 @@ void myboxSensorsInit(void)
 #ifdef USE_MYBOX_VIB
     myboxImuAttach(myboxActiveGyroDevice(), &acc.dev, &standbyGyro, &standbyAcc, standbyPresent);
 #endif
-    TCH_t *heater = timerGetTCH(&heaterHardware);
-    if (heater) {
-        myboxConfigureTimer2(heater);
-        timerPWMConfigChannel(heater, 0);
-        timerPWMStart(heater);
-        timerEnable(heater);
-        heaterCompare = timerCCR(heater);
-        IOConfigGPIOAF(IOGetByTag(IO_TAG(PA15)), IOCFG_AF_PP, heaterHardware.alternateFunction);
-    }
+    heaterIO = IOGetByTag(IO_TAG(PA15));
+    IOInit(heaterIO, OWNER_SYSTEM, RESOURCE_OUTPUT, 0);
+    IOConfigGPIO(heaterIO, IOCFG_OUT_PP);
+    IOLo(heaterIO);
 }
 
 bool myboxImuSample(uint8_t index, int16_t *temperatureDeciC)
@@ -119,17 +110,19 @@ void myboxSensorsUpdate(void)
     const uint8_t heatedImu = 0;
 #endif
 
-    if (!heaterCompare) {
-        return;
+    if (heaterIO) {
+        const bool on = myboxHeaterControlUpdate(&heaterControl, millis(), imuValid[heatedImu],
+            imuTemperature[heatedImu], myboxSensorConfig()->heaterTargetC);
+        IOWrite(heaterIO, on);
     }
-    unsigned duty = 0;
-    const uint8_t target = myboxSensorConfig()->heaterTargetC;
-    const int16_t temperature = imuTemperature[heatedImu];
-    if (target > 0 && target <= 45 && imuValid[heatedImu]
-        && temperature >= HEATER_MIN_TEMP_DECIC && temperature < HEATER_MAX_TEMP_DECIC) {
-        const int error = target * 10 - temperature;
-        duty = constrain(error * (HEATER_MAX_DUTY / 20), 0, HEATER_MAX_DUTY);
-    }
-    *heaterCompare = duty;
+}
+
+void myboxHeaterGetStatus(myboxHeaterStatus_t *status)
+{
+    status->targetC = myboxSensorConfig()->heaterTargetC;
+    status->temperatureDeciC = heaterControl.temperatureDeciC;
+    status->outputDeciPercent = (uint16_t)(heaterControl.output * 10.0f + 0.5f);
+    status->state = (uint8_t)heaterControl.state;
+    status->pinOn = heaterControl.pinOn;
 }
 #endif

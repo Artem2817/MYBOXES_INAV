@@ -80,6 +80,12 @@ jobs:
       - name: Test bounded I/O and preserved flight behavior
         run: python3 tools/check_flight_guards.py upstream
 
+      - name: Test main IMU roll orientation
+        run: python3 tools/check_imu_alignment.py upstream
+
+      - name: Test ArduPilot-compatible heater control
+        run: python3 tools/check_heater_control.py upstream
+
       - name: Test Mini v2 Vib IMU failover
         run: python3 tools/check_imu_failover.py upstream
 

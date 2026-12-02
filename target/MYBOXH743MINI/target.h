@@ -141,7 +141,7 @@
 #endif
 #define ICM45686_SPI_BUS        BUS_SPI2
 #define ICM45686_CS_PIN         PB12
-#define IMU_ICM45686_ALIGN      CW0_DEG
+#define IMU_ICM45686_ALIGN      CW180_DEG_FLIP // Roll 180: X, -Y, -Z; same correction as Mini v1.
 #define CAN1_STANDBY PA8
 #define CAN2_RX PB5
 #define CAN2_TX PB6

@@ -42,7 +42,7 @@ void myboxConfigureTimer2(TCH_t *channel)
     __HAL_RCC_TIM2_CLK_ENABLE();
     timerConfigure(channel, 0, MYBOX_TIM2_HZ);
     if (TIM2->ARR != MYBOX_TIM2_PERIOD - 1) {
-        // TIM2 is 32-bit. Keep the heater's 1 Hz period at the 1 us capture resolution.
+        // TIM2 is 32-bit. Keep the RCIN one-second wrap period at 1 us capture resolution.
         TIM2->ARR = MYBOX_TIM2_PERIOD - 1;
         TIM2->EGR = TIM_EGR_UG;
     }
