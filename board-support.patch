@@ -3286,3 +3286,74 @@ index 72091d4..bb59e73 100644
  void gyroGetMeasuredRotationRate(fpVector3_t *imuMeasuredRotationBF);
  void gyroUpdate(void);
  void gyroFilter(void);
+diff --git a/src/main/blackbox/blackbox.c b/src/main/blackbox/blackbox.c
+index e2ba509..5b110c7 100644
+--- a/src/main/blackbox/blackbox.c
++++ b/src/main/blackbox/blackbox.c
+@@ -375,7 +375,7 @@ static const blackboxDeltaFieldDefinition_t blackboxMainFields[] = {
+     {"accSmooth",   0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"accSmooth",   1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"accSmooth",   2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+-    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
++    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(PREVIOUS),      .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"attitude",    0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+     {"attitude",    1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+     {"attitude",    2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+@@ -1204,7 +1204,8 @@ static void writeInterframe(void)
+      */
+     blackboxWriteSignedVB((int32_t) (blackboxHistory[0]->time - 2 * blackboxHistory[1]->time + blackboxHistory[2]->time));
+ 
+-    int32_t deltas[8];
++    // Up to nine optional values: VBAT, current, mag XYZ, baro, pitot, surface and RSSI.
++    int32_t deltas[9];
+     arraySubInt32(deltas, blackboxCurrent->axisPID_Setpoint, blackboxLast->axisPID_Setpoint, XYZ_AXIS_COUNT);
+     blackboxWriteSignedVBArray(deltas, XYZ_AXIS_COUNT);
+ 
+@@ -1328,7 +1329,10 @@ static void writeInterframe(void)
+         deltas[optionalFieldCount++] = (int32_t) blackboxCurrent->rssi - blackboxLast->rssi;
+     }
+ 
+-    blackboxWriteTag8_8SVB(deltas, optionalFieldCount);
++    // TAG8_8SVB has one presence bit per value. Match the reader's groups of at most eight.
++    for (int offset = 0; offset < optionalFieldCount; offset += 8) {
++        blackboxWriteTag8_8SVB(deltas + offset, MIN(optionalFieldCount - offset, 8));
++    }
+ 
+     //Since gyros, accs and motors are noisy, base their predictions on the average of the history:
+     blackboxWriteArrayUsingAveragePredictor16(offsetof(blackboxMainState_t, gyroADC),   XYZ_AXIS_COUNT);
+@@ -1906,6 +1910,20 @@ static void loadMainState(timeUs_t currentTimeUs)
+     blackboxCurrent->navSurface = navActualSurface;
+ }
+ 
++static uint8_t blackboxGetRssiEncoding(void)
++{
++    int optionalFieldCount = 0;
++    for (unsigned int i = 0; i < ARRAYLEN(blackboxMainFields); i++) {
++        const blackboxDeltaFieldDefinition_t *field = &blackboxMainFields[i];
++        if (field->Pencode == ENCODING(TAG8_8SVB) && testBlackboxCondition(field->condition)) {
++            optionalFieldCount++;
++        }
++    }
++
++    // Explicitly describe a ninth value so readers do not apply the old INAV omission workaround.
++    return optionalFieldCount > 8 ? ENCODING(SIGNED_VB) : ENCODING(TAG8_8SVB);
++}
++
+ /**
+  * Transmit the header information for the given field definitions. Transmitted header lines look like:
+  *
+@@ -2006,7 +2024,13 @@ static bool sendFieldDefinition(char mainFrameChar, char deltaFrameChar, const v
+                 }
+             } else {
+                 //The other headers are integers
+-                blackboxPrintf("%d", def->arr[xmitState.headerIndex - 1]);
++                uint8_t value = def->arr[xmitState.headerIndex - 1];
++                if (mainFrameChar == 'I' && deltaFrameChar == 'P'
++                    && xmitState.headerIndex == BLACKBOX_DELTA_FIELD_HEADER_COUNT - 1
++                    && strcmp(def->name, "rssi") == 0) {
++                    value = blackboxGetRssiEncoding();
++                }
++                blackboxPrintf("%d", value);
+             }
+         }
+     }

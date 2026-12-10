@@ -9,5 +9,5 @@
   "src/main/rx/rx.c": "ba2a52ae37c383779e60e8296cda2afe91d229d008187fd27ed4ce40386caccc",
   "src/main/rx/sbus.c": "82116bb0f668772e3dee1e762e0384d57ef27ec3debfa8d45038e064967faa36",
   "src/main/navigation/navigation.c": "9442a5aaa95d88f98a81f3975f5c8a2e3b9913d5573c8db45b7e3e5cb593c67c",
-  "src/main/target/MYBOXH743MINI/mybox_rcin.c": "1a761c846ea7975ecde4ba5b6e53eb7d29f5c71e1f29a0ca78f211759e677b2f"
+  "src/main/target/MYBOXH743MINI/mybox_rcin.c": "4ca669e36211a2c92c720e96d530d689fed6b8246205a88a4b33375649dc7203"
 }

@@ -7,7 +7,7 @@ on:
       revision:
         description: "Positive MYBOXES release revision. Development prereleases; choose a new revision."
         required: true
-        default: "20"
+        default: "21"
         type: string
 
 permissions:
@@ -72,6 +72,7 @@ jobs:
             test "$(jq -er .inav_major "$manifest")" = "10"
             notes="MYBOX H743 Mini. PWM, USB DFU, локальный HEX в INAV Configurator 10.0 и SBUS на RCIN через mybox_sbus_rcin."
             notes="$notes Для MS4525 выберите pitot_hardware = MS4525. Опрос начинается с I²C2, затем проверяются остальные доступные I²C."
+            notes="$notes В этом выпуске исправлен предиктор accVib и запись девяти дополнительных полей Blackbox группами не более восьми. Изменения кода ограничены Blackbox; полётная логика и настройки сохранены. Проверено обратное чтение и совместимость прежних наборов полей."
             notes="$notes Blackbox открывает FAT16/FAT32 в MBR и без MBR. Старт SD пробует 4/1 бит; при runtime-ошибке запись останавливается до перезапуска, не задерживая управление повторной инициализацией."
             notes="$notes DShot доступен в настройках моторов. При двух ESC на PWM1–2 разъёмы PWM3 и дальше доступны для PWM-серв."
             notes="$notes Ветка inav-10, основа INAV 10.0.0-rc2; определения плат перенесены из r15. Заводской профиль Matek M10Q-3100: CAN1, 1000 кбит/с, DNA ON, GPS и компас DroneCAN. Выбор CAN1/CAN2: dronecan_bus = 1 или 2, затем save. Один интерфейс активен одновременно."
