@@ -59,7 +59,9 @@ class SelectedBoardPackagingTests(unittest.TestCase):
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
             with patch("sys.argv", argv), patch.object(package_firmware, "load_line", return_value=line), \
                     patch.object(package_firmware, "check_checkout", return_value="upstream"), \
-                    patch.object(package_firmware, "git_revision", return_value="source"):
+                    patch.object(package_firmware, "git_revision", return_value="source"), \
+                    patch.object(package_firmware, "load_verified", return_value={"revision": 18}), \
+                    patch.object(package_firmware, "verify_embedded"):
                 package_firmware.main()
             self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
             for board in ("mini-v2", "mini-v2-vib"):

@@ -7,7 +7,7 @@ import sys
 
 def needs_firmware(paths):
     exact = {"build.sh", "board-support.patch", "release-line.json",
-             "tools/package_firmware.py", "tools/release_line.py"}
+             "tools/package_firmware.py", "tools/release_line.py", "tools/build_info.py"}
     return any(path in exact or path.startswith("target/") or
                path.startswith(("tools/check_", "tools/test_")) for path in paths)
 

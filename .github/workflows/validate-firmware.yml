@@ -10,7 +10,7 @@ on:
     inputs:
       revision:
         type: string
-        default: "1"
+        default: "0"
 
 permissions:
   contents: read
@@ -69,7 +69,11 @@ jobs:
       - name: Build all three targets
         env:
           JOBS: "4"
+          MYBOX_REVISION: ${{ inputs.revision || '0' }}
         run: bash build.sh upstream
+
+      - name: Test CLI and Blackbox build identity
+        run: python3 tools/check_build_info.py upstream
 
       - name: Test Blackbox predictors and optional-field round trips
         run: python3 tools/check_blackbox_encoding.py upstream
@@ -100,7 +104,7 @@ jobs:
 
       - name: Verify and package firmware
         env:
-          REVISION: ${{ inputs.revision || '1' }}
+          REVISION: ${{ inputs.revision || '0' }}
         run: python3 tools/package_firmware.py --checkout upstream --output dist --revision "$REVISION"
 
       - name: Upload verified HEX, manifests and checksums

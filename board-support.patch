@@ -1327,7 +1327,7 @@ index a0813bd..f77fa1b 100644
  
  #endif
 diff --git a/src/main/fc/cli.c b/src/main/fc/cli.c
-index 9bb2c77..6d54ee3 100644
+index 9bb2c77..2ec6b30 100644
 --- a/src/main/fc/cli.c
 +++ b/src/main/fc/cli.c
 @@ -24,6 +24,9 @@
@@ -1340,7 +1340,18 @@ index 9bb2c77..6d54ee3 100644
  
  bool cliMode = false;
  
-@@ -61,6 +64,11 @@ bool cliMode = false;
+@@ -33,6 +36,10 @@ bool cliMode = false;
+ #include "build/build_config.h"
+ #include "build/version.h"
+ 
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++#include "build/mybox_build_info.h"
++#endif
++
+ #include "common/axis.h"
+ #include "common/color.h"
+ #include "common/maths.h"
+@@ -61,6 +68,11 @@ bool cliMode = false;
  #include "drivers/osd_symbols.h"
  #include "drivers/persistent.h"
  #include "drivers/sdcard/sdcard.h"
@@ -1352,7 +1363,7 @@ index 9bb2c77..6d54ee3 100644
  #include "drivers/sensor.h"
  #include "drivers/serial.h"
  #include "drivers/stack_check.h"
-@@ -118,6 +126,9 @@ bool cliMode = false;
+@@ -118,6 +130,9 @@ bool cliMode = false;
  #include "sensors/compass.h"
  #include "sensors/diagnostics.h"
  #include "sensors/gyro.h"
@@ -1362,7 +1373,7 @@ index 9bb2c77..6d54ee3 100644
  #include "sensors/pitotmeter.h"
  #include "sensors/rangefinder.h"
  #include "sensors/opflow.h"
-@@ -230,7 +241,7 @@ static const char *debugModeNames[DEBUG_COUNT] = {
+@@ -230,7 +245,7 @@ static const char *debugModeNames[DEBUG_COUNT] = {
  // sync with gyroSensor_e
  static const char *const gyroNames[] = {
      "NONE",     "AUTO",   "MPU6000",  "MPU6500", "MPU9250", "BMI160",
@@ -1371,7 +1382,7 @@ index 9bb2c77..6d54ee3 100644
  
  // sync this with sensors_e
  static const char * const sensorTypeNames[] = {
-@@ -2857,6 +2868,38 @@ static void cliSdInfo(char *cmdline)
+@@ -2857,6 +2872,38 @@ static void cliSdInfo(char *cmdline)
  {
      UNUSED(cmdline);
  
@@ -1410,7 +1421,7 @@ index 9bb2c77..6d54ee3 100644
      cliPrint("SD card: ");
  
      if (!sdcard_isInserted()) {
-@@ -2865,7 +2908,13 @@ static void cliSdInfo(char *cmdline)
+@@ -2865,7 +2912,13 @@ static void cliSdInfo(char *cmdline)
      }
  
      if (!sdcard_isInitialized()) {
@@ -1424,7 +1435,7 @@ index 9bb2c77..6d54ee3 100644
          return;
      }
  
-@@ -2897,7 +2946,7 @@ static void cliSdInfo(char *cmdline)
+@@ -2897,7 +2950,7 @@ static void cliSdInfo(char *cmdline)
  
              switch (afatfs_getLastError()) {
                  case AFATFS_ERROR_BAD_MBR:
@@ -1433,8 +1444,21 @@ index 9bb2c77..6d54ee3 100644
                  break;
                  case AFATFS_ERROR_BAD_FILESYSTEM_HEADER:
                      cliPrint(" - bad FAT header");
-@@ -4078,6 +4127,12 @@ static const char * getBatteryStateString(void)
+@@ -4076,8 +4129,25 @@ static const char * getBatteryStateString(void)
+     return batteryStateStrings[getBatteryState()];
+ }
  
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++static void cliMyboxBuildInfo(const char *prefix)
++{
++    cliPrintLinef("%s%s / %s / %s", prefix, MYBOX_BUILD_RELEASE, MYBOX_BUILD_BRANCH, MYBOX_BUILD_SOURCE_STATE);
++    cliPrintLinef("%sMYBOX source commit: %s", prefix, MYBOX_BUILD_COMMIT);
++    cliPrintLinef("%sMYBOX INAV commit: %s", prefix, MYBOX_BUILD_UPSTREAM_COMMIT);
++    cliPrintLinef("%sMYBOX build UTC: %s", prefix, MYBOX_BUILD_UTC);
++    cliPrintLinef("%sMYBOX source author: %s; build operator: %s", prefix, MYBOX_BUILD_AUTHOR, MYBOX_BUILD_OPERATOR);
++}
++#endif
++
  static void cliStatus(char *cmdline)
  {
 +#ifdef USE_MYBOX_VIB
@@ -1446,7 +1470,17 @@ index 9bb2c77..6d54ee3 100644
      UNUSED(cmdline);
  
      char buf[MAX(FORMATTED_DATE_TIME_BUFSIZE, SETTING_MAX_NAME_LENGTH)];
-@@ -4144,6 +4199,37 @@ static void cliStatus(char *cmdline)
+@@ -4095,6 +4165,9 @@ static void cliStatus(char *cmdline)
+     cliPrintLinef("GCC-%s",
+         compilerVersion
+     );
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++    cliMyboxBuildInfo("");
++#endif
+     cliPrintLinef("System Uptime: %d seconds", millis() / 1000);
+     rtcGetDateTime(&dt);
+     dateTimeFormatLocal(buf, &dt);
+@@ -4144,6 +4217,37 @@ static void cliStatus(char *cmdline)
  #endif // for if at32
  #endif // for SITL
  
@@ -1484,6 +1518,16 @@ index 9bb2c77..6d54ee3 100644
      cliPrintLinef("Sensor status: GYRO=%s, ACC=%s, MAG=%s, BARO=%s, RANGEFINDER=%s, OPFLOW=%s, PITOT=%s, GPS=%s",
          hardwareSensorStatusNames[getHwGyroStatus()],
          hardwareSensorStatusNames[getHwAccelerometerStatus()],
+@@ -4373,6 +4477,9 @@ static void cliVersion(char *cmdline)
+     cliPrintLinef("# GCC-%s",
+         compilerVersion
+     );
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++    cliMyboxBuildInfo("# ");
++#endif
+ }
+ 
+ static void cliMemory(char *cmdline)
 diff --git a/src/main/fc/fc_init.c b/src/main/fc/fc_init.c
 index a8ca6c0..e932161 100644
 --- a/src/main/fc/fc_init.c
@@ -2416,10 +2460,21 @@ index 18fe5d9..549b005 100644
  void gyroUpdate(void);
  void gyroFilter(void);
 diff --git a/src/main/blackbox/blackbox.c b/src/main/blackbox/blackbox.c
-index f5225ca..7f7cfba 100644
+index f5225ca..7ff3c4c 100644
 --- a/src/main/blackbox/blackbox.c
 +++ b/src/main/blackbox/blackbox.c
-@@ -312,7 +312,7 @@ static const blackboxDeltaFieldDefinition_t blackboxMainFields[] = {
+@@ -31,6 +31,10 @@
+ #include "build/debug.h"
+ #include "build/version.h"
+ 
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++#include "build/mybox_build_info.h"
++#endif
++
+ #include "common/axis.h"
+ #include "common/encoding.h"
+ #include "common/maths.h"
+@@ -312,7 +316,7 @@ static const blackboxDeltaFieldDefinition_t blackboxMainFields[] = {
      {"accSmooth",   0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
      {"accSmooth",   1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
      {"accSmooth",   2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
@@ -2428,7 +2483,7 @@ index f5225ca..7f7cfba 100644
      {"attitude",    0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
      {"attitude",    1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
      {"attitude",    2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
-@@ -1097,7 +1097,8 @@ static void writeInterframe(void)
+@@ -1097,7 +1101,8 @@ static void writeInterframe(void)
       */
      blackboxWriteSignedVB((int32_t) (blackboxHistory[0]->time - 2 * blackboxHistory[1]->time + blackboxHistory[2]->time));
  
@@ -2438,7 +2493,7 @@ index f5225ca..7f7cfba 100644
      arraySubInt32(deltas, blackboxCurrent->axisPID_Setpoint, blackboxLast->axisPID_Setpoint, XYZ_AXIS_COUNT);
      blackboxWriteSignedVBArray(deltas, XYZ_AXIS_COUNT);
  
-@@ -1220,7 +1221,10 @@ static void writeInterframe(void)
+@@ -1220,7 +1225,10 @@ static void writeInterframe(void)
          deltas[optionalFieldCount++] = (int32_t) blackboxCurrent->rssi - blackboxLast->rssi;
      }
  
@@ -2450,7 +2505,7 @@ index f5225ca..7f7cfba 100644
  
      //Since gyros, accs and motors are noisy, base their predictions on the average of the history:
      blackboxWriteArrayUsingAveragePredictor16(offsetof(blackboxMainState_t, gyroADC),   XYZ_AXIS_COUNT);
-@@ -1749,6 +1753,20 @@ static void loadMainState(timeUs_t currentTimeUs)
+@@ -1749,6 +1757,20 @@ static void loadMainState(timeUs_t currentTimeUs)
      blackboxCurrent->navSurface = navActualSurface;
  }
  
@@ -2471,7 +2526,7 @@ index f5225ca..7f7cfba 100644
  /**
   * Transmit the header information for the given field definitions. Transmitted header lines look like:
   *
-@@ -1849,7 +1867,13 @@ static bool sendFieldDefinition(char mainFrameChar, char deltaFrameChar, const v
+@@ -1849,7 +1871,13 @@ static bool sendFieldDefinition(char mainFrameChar, char deltaFrameChar, const v
                  }
              } else {
                  //The other headers are integers
@@ -2486,3 +2541,45 @@ index f5225ca..7f7cfba 100644
              }
          }
      }
+@@ -1902,6 +1930,16 @@ static bool blackboxWriteSysinfo(void)
+         BLACKBOX_PRINT_HEADER_LINE("Firmware type", "%s",                   "Cleanflight");
+         BLACKBOX_PRINT_HEADER_LINE("Firmware revision", "INAV %s (%s) %s",  FC_VERSION_STRING, shortGitRevision, targetName);
+         BLACKBOX_PRINT_HEADER_LINE("Firmware date", "%s %s",                buildDate, buildTime);
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX release", "%s", MYBOX_BUILD_RELEASE);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source branch", "%s", MYBOX_BUILD_BRANCH);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source commit", "%s", MYBOX_BUILD_COMMIT);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX INAV commit", "%s", MYBOX_BUILD_UPSTREAM_COMMIT);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source author", "%s", MYBOX_BUILD_AUTHOR);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX build operator", "%s", MYBOX_BUILD_OPERATOR);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX build UTC", "%s", MYBOX_BUILD_UTC);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source state", "%s", MYBOX_BUILD_SOURCE_STATE);
++#endif
+         BLACKBOX_PRINT_HEADER_LINE("Log start datetime", "%s",              blackboxGetStartDateTime(buf));
+         BLACKBOX_PRINT_HEADER_LINE("Craft name", "%s",                      systemConfig()->craftName);
+         BLACKBOX_PRINT_HEADER_LINE("P interval", "%u/%u",                   blackboxConfig()->rate_num, blackboxConfig()->rate_denom);
+diff --git a/src/main/build/version.c b/src/main/build/version.c
+index 566f5b6..4fe9345 100644
+--- a/src/main/build/version.c
++++ b/src/main/build/version.c
+@@ -17,8 +17,17 @@
+ 
+ #include "version.h"
+ 
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++#include "build/mybox_build_info.h"
++#endif
++
+ const char * const targetName = __TARGET__;
+ const char * const compilerVersion = __VERSION__;
+ const char * const shortGitRevision = __REVISION__;
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++const char * const buildDate = MYBOX_BUILD_DATE;
++const char * const buildTime = MYBOX_BUILD_TIME;
++#else
+ const char * const buildDate = __DATE__;
+-const char * const buildTime = __TIME__;
+\ No newline at end of file
++const char * const buildTime = __TIME__;
++#endif
+\ No newline at end of file
