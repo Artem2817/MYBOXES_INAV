@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 from release_line import check_checkout, load_line
+from build_info import load_verified, revision_number, verify_embedded
 
 
 BOARDS = {
@@ -22,7 +23,7 @@ CONFIG_START = 0x08020000
 CONFIG_END = 0x08040000
 
 
-def verify_hex(content, identifier):
+def verify_hex(content, identifier, identity=None):
     upper_address = 0
     records = []
     eof = False
@@ -64,6 +65,8 @@ def verify_hex(content, identifier):
     image = b"".join(chunks)
     if identifier.encode("ascii") + b"\0" not in image:
         raise ValueError(f"Board identifier {identifier} missing from image")
+    if identity is not None:
+        verify_embedded(image, identity)
     return len(image)
 
 
@@ -78,24 +81,24 @@ def main():
     parser.add_argument("--build-dir", type=Path, help="Separate clean build directory")
     parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=tuple(BOARDS),
                         help="Package only these boards; default: all boards")
-    parser.add_argument("--revision", type=int, default=1)
+    parser.add_argument("--revision", type=revision_number, default=0, help="Numbered release, or 0 for an explicitly local build")
     args = parser.parse_args()
-    if args.revision < 1:
-        parser.error("--revision must be positive")
     line = load_line()
     source_commit = check_checkout(line, args.checkout)
     upstream_release = line["upstream_tag"]
     version = upstream_release.split("-", 1)[0]
     project_commit = git_revision(Path(__file__).resolve().parents[1], "rev-parse", "HEAD")
+    identity = load_verified((args.build_dir or args.checkout / "build-mybox"), line, project_commit, args.revision)
 
     for board in dict.fromkeys(args.boards):
         target, identifier, board_name = BOARDS[board]
-        tag = f"myboxh743-{board}-{version}-r{args.revision}-dev"
+        suffix = f"r{args.revision}-dev" if args.revision else "local-" + project_commit[:8]
+        tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"
         source = (args.build_dir or args.checkout / "build-mybox") / filename
         content = source.read_bytes()
         try:
-            image_size = verify_hex(content, identifier)
+            image_size = verify_hex(content, identifier, identity)
         except ValueError as exc:
             raise ValueError(f"{filename}: {exc}") from exc
         checksum = sha256(content).hexdigest()
@@ -103,11 +106,12 @@ def main():
         output.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, output / filename)
         manifest = {
-            "schema": 1, "firmware": "inav", "release": tag, "channel": "dev",
+            "schema": 2, "firmware": "inav", "release": tag, "channel": "dev" if args.revision else "local",
             "board": board, "board_name": board_name, "target": target,
             "board_identifier": identifier, "version": version, "revision": args.revision,
             "source_branch": line["branch"], "inav_major": line["inav_major"],
             "upstream_release": upstream_release, "upstream_commit": source_commit, "git_commit": project_commit,
+            "build": identity,
             "bench_only": True, "image_size": image_size,
             "files": [{"name": filename, "size": len(content), "sha256": checksum}],
         }
