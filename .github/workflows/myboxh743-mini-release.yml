@@ -7,7 +7,7 @@ on:
       revision:
         description: "Positive MYBOXES release revision. Development prereleases; choose a new revision."
         required: true
-        default: "18"
+        default: "19"
         type: string
 
 permissions:
@@ -72,6 +72,7 @@ jobs:
             test "$(jq -er .inav_major "$manifest")" = "9"
             notes="MYBOX H743 Mini. PWM, USB DFU, локальный HEX в INAV Configurator 9.1 и SBUS на RCIN через mybox_sbus_rcin."
             notes="$notes Для MS4525 выберите pitot_hardware = MS4525. Опрос начинается с I²C2, затем проверяются остальные доступные I²C."
+            notes="$notes В этом выпуске исправлен предиктор accVib и запись девяти дополнительных полей Blackbox группами не более восьми. Изменения кода ограничены Blackbox; полётная логика и настройки сохранены. Проверено обратное чтение и совместимость прежних наборов полей."
             notes="$notes Blackbox открывает FAT16/FAT32 в разделе MBR и без таблицы разделов. SDMMC включает подтяжки CMD/DAT, пробует чтение при старте и повторяет запуск в режиме 1 бит при ошибке."
             notes="$notes DShot доступен в настройках моторов. При двух ESC на PWM1–2 разъёмы PWM3 и дальше доступны для PWM-серв."
             notes="$notes Ветка inav-9, основа проверенной r15 Stable. Новый выпуск — Dev до проверки на плате. DroneCAN GPS/компас из INAV 10 в эту ветку не переносится автоматически."
