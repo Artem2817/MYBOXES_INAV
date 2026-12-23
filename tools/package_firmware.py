@@ -88,14 +88,15 @@ def main():
     upstream_release = line["upstream_tag"]
     version = upstream_release.split("-", 1)[0]
     project_commit = git_revision(Path(__file__).resolve().parents[1], "rev-parse", "HEAD")
-    identity = load_verified((args.build_dir or args.checkout / "build-mybox"), line, project_commit, args.revision)
+    build_dir = args.build_dir or args.checkout / "build-mybox"
+    identity = load_verified(build_dir, line, project_commit, args.revision)
 
     for board in dict.fromkeys(args.boards):
         target, identifier, board_name = BOARDS[board]
         suffix = f"r{args.revision}-dev" if args.revision else "local-" + project_commit[:8]
         tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"
-        source = (args.build_dir or args.checkout / "build-mybox") / filename
+        source = build_dir / filename
         content = source.read_bytes()
         try:
             image_size = verify_hex(content, identifier, identity)

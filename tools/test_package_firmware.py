@@ -42,10 +42,16 @@ class FirmwareHexTests(unittest.TestCase):
 
 
 class SelectedBoardPackagingTests(unittest.TestCase):
+    def test_custom_build_directory_uses_its_hex_and_identity(self):
+        self.package_selected(custom_build=True)
+
     def test_v2_release_does_not_read_or_package_v1(self):
+        self.package_selected()
+
+    def package_selected(self, custom_build=False):
         with tempfile.TemporaryDirectory() as temp:
             checkout = Path(temp) / "checkout"
-            build = checkout / "build-mybox"
+            build = Path(temp) / "custom-build" if custom_build else checkout / "build-mybox"
             build.mkdir(parents=True)
             output = Path(temp) / "release"
             for board in ("mini-v2", "mini-v2-vib"):
@@ -57,12 +63,15 @@ class SelectedBoardPackagingTests(unittest.TestCase):
             line = {"upstream_tag": "9.1.0", "branch": "inav-9", "inav_major": 9}
             argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
+            if custom_build:
+                argv.extend(["--build-dir", str(build)])
             with patch("sys.argv", argv), patch.object(package_firmware, "load_line", return_value=line), \
                     patch.object(package_firmware, "check_checkout", return_value="upstream"), \
                     patch.object(package_firmware, "git_revision", return_value="source"), \
-                    patch.object(package_firmware, "load_verified", return_value={"revision": 18}), \
+                    patch.object(package_firmware, "load_verified", return_value={"revision": 18}) as load_identity, \
                     patch.object(package_firmware, "verify_embedded"):
                 package_firmware.main()
+            load_identity.assert_called_once_with(build, line, "source", 18)
             self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
             for board in ("mini-v2", "mini-v2-vib"):
                 manifest = json.loads((output / board / "manifest.json").read_text())
