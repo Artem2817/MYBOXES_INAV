@@ -50,8 +50,8 @@ class BuildIdentityTests(unittest.TestCase):
             self.identity()
 
     def test_feature_and_detached_checkouts_remain_explicit_local_builds(self):
-        subprocess.run(['git','-C',str(self.repo),'switch','-qc','codex/test'],check=True)
-        self.assertEqual(self.identity(0)['branch'], 'codex/test')
+        subprocess.run(['git','-C',str(self.repo),'switch','-qc','test/build-identity'],check=True)
+        self.assertEqual(self.identity(0)['branch'], 'test/build-identity')
         with self.assertRaisesRegex(ValueError, 'source branch'):
             self.identity()
         subprocess.run(['git','-C',str(self.repo),'checkout','-q','--detach'],check=True)
