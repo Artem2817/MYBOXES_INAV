@@ -54,7 +54,7 @@ typedef struct accDev_s{
  busDevice_t*busDev;bool(*readFn)(struct accDev_s*);
  uint16_t acc_1G;float ADCRaw[3];uint8_t imuSensorToUse;int accAlign;
 }accDev_t;
-static bool busRead(busDevice_t*d,uint8_t reg,uint8_t*v){assert(reg==(d->tag==1?0x75:0x72));*v=d->id;return d->online;}
+static bool busRead(busDevice_t*d,uint8_t reg,uint8_t*v){assert(reg==(d->tag==1?0x72:0x75));*v=d->id;return d->online;}
 static bool backendGyro(gyroDev_t*d){if(!d->busDev->online||!d->busDev->gyroOk)return false;memcpy(d->gyroADCRaw,d->busDev->gyroRaw,sizeof(d->gyroADCRaw));return true;}
 static bool backendAcc(accDev_t*d){if(!d->busDev->online||!d->busDev->accOk)return false;memcpy(d->ADCRaw,d->busDev->accRaw,sizeof(d->ADCRaw));return true;}
 static bool backendTemp(gyroDev_t*d,int16_t*t){*t=250+d->imuSensorToUse;return d->busDev->online;}
@@ -74,7 +74,7 @@ static void resetManager(unsigned selected,bool present,bool profiles){
  memset(&config,0,sizeof(config));config.enabled=1;
  memset(&accConfig,0,sizeof(accConfig));
  for(unsigned i=0;i<2;i++){
-  devices[i]=(busDevice_t){.tag=i,.id=i==1?0x67:0xe9,.online=true,.gyroOk=true,.accOk=true,
+  devices[i]=(busDevice_t){.tag=i,.id=i==1?0xe9:0x67,.online=true,.gyroOk=true,.accOk=true,
     .gyroRaw={20.0f+i,30.0f+i,40.0f+i},.accRaw={10.0f+i,20.0f+i,2048.0f+i}};
   for(unsigned a=0;a<3;a++){config.accZero[i][a]=100*i+a;config.accGain[i][a]=4096+10*i+a;}
  }

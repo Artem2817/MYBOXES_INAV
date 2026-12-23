@@ -63,12 +63,12 @@ void myboxSensorsInit(void)
     const uint8_t standbyImu = activeImu == 1 ? 0 : 1;
     standbyGyro.imuSensorToUse = standbyImu;
     standbyAcc.imuSensorToUse = standbyImu;
-    const bool gyroDetected = standbyImu == 1 ? icm42670GyroDetect(&standbyGyro) : icm45686GyroDetect(&standbyGyro);
+    const bool gyroDetected = standbyImu == 1 ? icm45686GyroDetect(&standbyGyro) : icm42670GyroDetect(&standbyGyro);
     if (gyroDetected) {
         standbyGyro.lpf = GYRO_LPF_256HZ;
         standbyGyro.requestedSampleIntervalUs = 625;
         standbyGyro.initFn(&standbyGyro);
-        standbyPresent = standbyImu == 1 ? icm42670AccDetect(&standbyAcc) : icm45686AccDetect(&standbyAcc);
+        standbyPresent = standbyImu == 1 ? icm45686AccDetect(&standbyAcc) : icm42670AccDetect(&standbyAcc);
         if (standbyPresent) {
             standbyAcc.initFn(&standbyAcc);
         }
@@ -103,7 +103,7 @@ void myboxSensorsUpdate(void)
     if (imuValid[activeImu]) imuTemperature[activeImu] = gyroGetTemperature();
     const uint8_t otherImu = 1U - activeImu;
     imuValid[otherImu] = myboxImuTemperature(otherImu, &imuTemperature[otherImu]);
-    const uint8_t heatedImu = 1;
+    const uint8_t heatedImu = 1; // Isolated ICM-45686, including after failover to slot 0.
 #else
     imuValid[activeImu] = myboxImuResponds(activeImu) && gyroReadTemperature();
     if (imuValid[activeImu]) imuTemperature[activeImu] = gyroGetTemperature();

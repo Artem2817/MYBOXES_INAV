@@ -101,8 +101,8 @@ static bool checkIdentity(myboxImuSource_t *source, uint8_t index, uint32_t now)
         source->identitySeen = true;
         uint8_t id;
         source->identityValid = source->gyro.busDev &&
-            busRead(source->gyro.busDev, index == 1 ? 0x75 : 0x72, &id) &&
-            id == (index == 1 ? 0x67 : 0xe9);
+            busRead(source->gyro.busDev, index == 1 ? 0x72 : 0x75, &id) &&
+            id == (index == 1 ? 0xe9 : 0x67);
     }
     return source->identityValid;
 }
