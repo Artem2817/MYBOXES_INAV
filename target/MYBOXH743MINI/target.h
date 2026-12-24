@@ -138,7 +138,7 @@
 #define SPI1_SCK_PIN            PA5
 #define SPI1_MISO_PIN           PA6
 #define SPI1_MOSI_PIN           PA7
-#define MYBOX_MODULE_IMU_ALIGN  CW0_DEG // Temporary until the J19 module is aligned.
+#define MYBOX_MODULE_IMU_ALIGN  CW180_DEG // Upper module: -X,-Y,+Z; lower stays CW180_DEG_FLIP.
 #endif
 #define ICM45686_SPI_BUS        BUS_SPI2
 #define ICM45686_CS_PIN         PB12

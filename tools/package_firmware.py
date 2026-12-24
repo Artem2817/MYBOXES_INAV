@@ -84,8 +84,11 @@ def main():
     parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=("mini-v2", "mini-v2-vib"),
                         help="Package only these boards; default: all boards")
     parser.add_argument("--revision", type=revision_number, default=0, help="Numbered release, or 0 for an explicitly local build")
+    parser.add_argument("--artifact-revision", choices=("axes1",), help="Approved immutable Vib orientation correction")
     args = parser.parse_args()
     line = load_line()
+    if args.artifact_revision and (set(args.boards) != {"mini-v2-vib"} or not args.revision or line.get("build_version") != "1.0.0"):
+        parser.error("axes1 is limited to Mini 1.2 Vib DEV 1.0.0")
     descriptions = load_changes(args.changes_file, required=bool(args.revision and line.get("build_version")))
     source_commit = check_checkout(line, args.checkout)
     upstream_release = line["upstream_tag"]
@@ -101,6 +104,8 @@ def main():
             suffix = f"dev{args.revision}-{line['release_series']}"
         if line.get("build_version") and args.revision:
             suffix = f"dev{line['build_version']}"
+        if args.artifact_revision:
+            suffix += "-" + args.artifact_revision
         tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"
         source = build_dir / filename
@@ -125,6 +130,8 @@ def main():
         }
         if line.get("build_version"):
             manifest["build_version"] = line["build_version"]
+        if args.artifact_revision:
+            manifest["artifact_revision"] = args.artifact_revision
         if board in ("mini-v2", "mini-v2-vib"):
             manifest["capabilities"] = capabilities(line["inav_major"], board)
         if descriptions.get(board):
