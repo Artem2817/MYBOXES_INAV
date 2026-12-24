@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       build_version:
-        description: "Build semver (for example 1.0.0), matching release-line.json. Immutable DEV release."
+        description: "Build semver (for example 1.0.1). Source/upstream pin stays unchanged; immutable DEV release."
         required: true
         default: "1.0.0"
         type: string
@@ -36,19 +36,19 @@ jobs:
       - name: Reject a release from the wrong branch
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
-          BUILD_VERSION: ${{ inputs.build_version }}
+          MYBOX_BUILD_VERSION: ${{ inputs.build_version }}
           CHANGES_MINI12: ${{ inputs.changes_mini12 }}
           CHANGES_MINI12_VIB: ${{ inputs.changes_mini12_vib }}
         run: |
           python3 tools/release_line.py --ref "$SOURCE_BRANCH"
           python3 tools/release_metadata.py
-          python3 -c 'import json,os;assert json.load(open("release-line.json"))["build_version"]==os.environ["BUILD_VERSION"]'
 
   build:
     needs: preflight
     uses: ./.github/workflows/validate-firmware.yml
     with:
       revision: "1"
+      build_version: ${{ inputs.build_version }}
       changes_mini12: ${{ inputs.changes_mini12 }}
       changes_mini12_vib: ${{ inputs.changes_mini12_vib }}
 

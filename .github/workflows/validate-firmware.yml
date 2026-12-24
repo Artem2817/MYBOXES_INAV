@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      build_version:
+        type: string
+        default: ""
       changes_mini12:
         type: string
         default: ""
@@ -77,6 +80,7 @@ jobs:
           JOBS: "4"
           SOURCE_BRANCH: ${{ github.ref_name }}
           MYBOX_REVISION: ${{ inputs.revision || '0' }}
+          MYBOX_BUILD_VERSION: ${{ inputs.build_version }}
         run: bash build.sh upstream
 
       - name: Test CLI and Blackbox build identity
@@ -121,6 +125,7 @@ jobs:
       - name: Verify and package firmware
         env:
           REVISION: ${{ inputs.revision || '0' }}
+          MYBOX_BUILD_VERSION: ${{ inputs.build_version }}
           CHANGES_MINI12: ${{ inputs.changes_mini12 }}
           CHANGES_MINI12_VIB: ${{ inputs.changes_mini12_vib }}
         run: |
