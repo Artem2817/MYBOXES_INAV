@@ -8,6 +8,12 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      changes_mini12:
+        type: string
+        default: ""
+      changes_mini12_vib:
+        type: string
+        default: ""
       revision:
         type: string
         default: "0"
@@ -115,7 +121,11 @@ jobs:
       - name: Verify and package firmware
         env:
           REVISION: ${{ inputs.revision || '0' }}
-        run: python3 tools/package_firmware.py --checkout upstream --output dist --revision "$REVISION"
+          CHANGES_MINI12: ${{ inputs.changes_mini12 }}
+          CHANGES_MINI12_VIB: ${{ inputs.changes_mini12_vib }}
+        run: |
+          python3 -c 'import json,os;from pathlib import Path;Path(os.environ["RUNNER_TEMP"],"changes.json").write_text(json.dumps({"mini-v2":os.environ.get("CHANGES_MINI12", ""),"mini-v2-vib":os.environ.get("CHANGES_MINI12_VIB", "")}))'
+          python3 tools/package_firmware.py --checkout upstream --output dist --revision "$REVISION" --changes-file "$RUNNER_TEMP/changes.json"
 
       - name: Upload verified HEX, manifests and checksums
         uses: actions/upload-artifact@v4

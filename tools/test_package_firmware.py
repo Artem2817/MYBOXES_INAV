@@ -74,6 +74,10 @@ class SelectedBoardPackagingTests(unittest.TestCase):
                 line["build_version"] = build_version
             argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
+            if build_version:
+                description = Path(temp) / "changes.json"
+                description.write_text(json.dumps({"mini-v2": "Исправление обычной Mini 1.2.", "mini-v2-vib": "Исправление только Mini 1.2 Vib."}))
+                argv.extend(["--changes-file", str(description)])
             if custom_build:
                 argv.extend(["--build-dir", str(build)])
             with patch("sys.argv", argv), patch.object(package_firmware, "load_line", return_value=line), \

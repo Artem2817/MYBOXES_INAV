@@ -4,6 +4,14 @@ run-name: INAV 10 Mini 1.2 and Vib — DEV ${{ inputs.build_version }}
 on:
   workflow_dispatch:
     inputs:
+      changes_mini12:
+        description: "Public: change and practical benefit on Mini 1.2 (10–4000 characters, no private data)"
+        required: true
+        type: string
+      changes_mini12_vib:
+        description: "Public: change and practical benefit on Mini 1.2 Vib (10–4000 characters, no private data)"
+        required: true
+        type: string
       build_version:
         description: "Build semver (for example 1.0.0), matching release-line.json. Immutable DEV release."
         required: true
@@ -29,8 +37,11 @@ jobs:
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
           BUILD_VERSION: ${{ inputs.build_version }}
+          CHANGES_MINI12: ${{ inputs.changes_mini12 }}
+          CHANGES_MINI12_VIB: ${{ inputs.changes_mini12_vib }}
         run: |
           python3 tools/release_line.py --ref "$SOURCE_BRANCH"
+          python3 tools/release_metadata.py
           python3 -c 'import json,os;assert json.load(open("release-line.json"))["build_version"]==os.environ["BUILD_VERSION"]'
 
   build:
@@ -38,9 +49,11 @@ jobs:
     uses: ./.github/workflows/validate-firmware.yml
     with:
       revision: "1"
+      changes_mini12: ${{ inputs.changes_mini12 }}
+      changes_mini12_vib: ${{ inputs.changes_mini12_vib }}
 
   release:
-    name: Publish the three verified prereleases
+    name: Publish both verified prereleases
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -59,7 +72,7 @@ jobs:
             (cd "$directory" && sha256sum --check SHA256SUMS.txt)
             tag=$(jq -er .release "$directory/manifest.json")
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "Release $tag already exists. Increase the revision." >&2
+              echo "Release $tag already exists. Choose a new build_version." >&2
               exit 1
             fi
           done
@@ -73,13 +86,8 @@ jobs:
             firmware=$(jq -er '.files[0].name' "$manifest")
             test "$(jq -er .source_branch "$manifest")" = "inav-10"
             test "$(jq -er .inav_major "$manifest")" = "10"
-            notes="DEV $(jq -er .build_version "$manifest"). Основа INAV $(jq -er .upstream_release "$manifest"). Новый неизменяемый выпуск; предыдущие файлы и теги сохранены. Штатный самозапускаемый HEX начинается с 0x08000000 и заменяет отдельный загрузчик ArduPilot. Исходный SHA и точная версия встроены в CLI и Blackbox."
-            if [[ "$directory" == dist/mini-v2-vib ]]; then
-              notes="$notes Mini 1.2 Vib: верхняя первичная ICM-45686 (слот 1), нижняя резервная ICM-42670 (слот 0). При переходе на резерв PA15 немедленно выключается, PI сбрасывается, нагрев заблокирован до перезапуска, в том числе при позднем восстановлении температуры. Пороги и алгоритм failover, оси и управление аппаратом сохранены."
-            else
-              notes="$notes Mini 1.2: одиночная ICM-45686 на основной плате. Профиль датчиков и алгоритм нагрева сохранены; пересборка для новой точной версии."
-            fi
-            notes="$notes Программные тесты и сборки не заменяют физическую проверку PA15 и нагревателя на плате. Статус DEV."
+            notes="Что изменилось: $(jq -er .changes "$manifest")"
+            notes="$notes Основа INAV $(jq -er .upstream_release "$manifest"), DEV $(jq -er .build_version "$manifest"). Штатный HEX с 0x08000000 заменяет отдельный загрузчик ArduPilot. Исходный SHA, возможности и контрольные суммы указаны в манифесте. Новые файлы получают статус DEV; аппаратная приёмка отдельно."
             gh release create "$tag" "$directory/$firmware" "$manifest" "$directory/SHA256SUMS.txt" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --prerelease --latest=false --notes "$notes"
           done
