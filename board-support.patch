@@ -3079,10 +3079,10 @@ index 5ed555c..3cf38df 100644
  bool accIsHealthy(void);
  bool accGetCalibrationAxisStatus(int axis);
 diff --git a/src/main/sensors/barometer.c b/src/main/sensors/barometer.c
-index aaea9dd..c34b79c 100644
+index aaea9dd..f78b3af 100644
 --- a/src/main/sensors/barometer.c
 +++ b/src/main/sensors/barometer.c
-@@ -50,6 +50,12 @@
+@@ -50,6 +50,14 @@
  
  #include "sensors/barometer.h"
  #include "sensors/sensors.h"
@@ -3091,11 +3091,13 @@ index aaea9dd..c34b79c 100644
 +#endif
 +#ifdef USE_MYBOX_VIB
 +#include "mybox_baro_manager.h"
++// Existing INAV calibration state, read only; no recalibration or navigation changes.
++extern sensor_compensation_t sensor_comp_data[SENSOR_INDEX_COUNT];
 +#endif
  
  #ifdef USE_HARDWARE_REVISION_DETECTION
  #include "hardware_revision.h"
-@@ -253,12 +259,153 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse)
+@@ -253,12 +261,153 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse)
      return true;
  }
  
@@ -3252,7 +3254,7 @@ index aaea9dd..c34b79c 100644
  }
  
  typedef enum {
-@@ -269,6 +416,9 @@ typedef enum {
+@@ -269,6 +418,9 @@ typedef enum {
  uint32_t baroUpdate(void)
  {
      static barometerState_e state = BAROMETER_NEEDS_SAMPLES;
@@ -3262,7 +3264,7 @@ index aaea9dd..c34b79c 100644
  
  #ifdef USE_SIMULATOR
      if (ARMING_FLAG(SIMULATOR_MODE_HITL)) {
-@@ -276,6 +426,52 @@ uint32_t baroUpdate(void)
+@@ -276,6 +428,52 @@ uint32_t baroUpdate(void)
      }
  #endif
  
@@ -3315,7 +3317,7 @@ index aaea9dd..c34b79c 100644
      switch (state) {
          default:
          case BAROMETER_NEEDS_SAMPLES:
-@@ -327,8 +523,19 @@ void baroStartCalibration(void)
+@@ -327,8 +525,19 @@ void baroStartCalibration(void)
  
  int32_t baroCalculateAltitude(void)
  {
@@ -3335,7 +3337,7 @@ index aaea9dd..c34b79c 100644
  
          if (zeroCalibrationIsCompleteS(&zeroCalibration)) {
              zeroCalibrationGetZeroS(&zeroCalibration, &baroGroundPressure);
-@@ -342,6 +549,11 @@ int32_t baroCalculateAltitude(void)
+@@ -342,6 +551,11 @@ int32_t baroCalculateAltitude(void)
          // calculates height from ground via baro readings
          baro.BaroAlt = pressureToAltitude(baro.baroPressure) - baroGroundAltitude;
          baro.BaroAlt += applySensorTempCompensation(baro.baroTemperature, baro.BaroAlt, SENSOR_INDEX_BARO);
@@ -3347,7 +3349,7 @@ index aaea9dd..c34b79c 100644
     }
  
      return baro.BaroAlt;
-@@ -359,6 +571,15 @@ int16_t baroGetTemperature(void)
+@@ -359,6 +573,15 @@ int16_t baroGetTemperature(void)
  
  bool baroIsHealthy(void)
  {
