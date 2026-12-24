@@ -58,12 +58,21 @@ def header(info):
     return '\n'.join(lines)+'\n'
 
 
+def release_label(line, revision, dirty=False):
+    series = line.get('release_series')
+    if series:
+        if not re.fullmatch(r'[0-9]{8}', series) or not revision:
+            raise ValueError('A DEV series requires an eight-digit generation and numbered revision')
+        return f'MYBOX DEV {revision} [{series}]'
+    return f'MYBOX r{revision}-dev' if revision else 'MYBOX local'+('+dirty' if dirty else '')
+
+
 def collect(repo, line, revision=0, operator=None, epoch=None):
     revision = revision_number(revision)
     commit = git(repo, 'rev-parse', 'HEAD')
     branch = (git(repo, 'branch', '--show-current') or os.environ.get('GITHUB_HEAD_REF')
               or os.environ.get('SOURCE_BRANCH') or 'detached')
-    if revision and branch != line['branch']:
+    if revision and branch != line.get('release_branch', line['branch']):
         raise ValueError('Build identity source branch does not match release-line.json')
     dirty = bool(git(repo, 'status', '--porcelain', '--untracked-files=normal'))
     if revision and dirty:
@@ -71,7 +80,7 @@ def collect(repo, line, revision=0, operator=None, epoch=None):
     when = stamp(epoch)
     info = {
         'schema': 1, 'revision': revision,
-        'release': f'MYBOX r{revision}-dev' if revision else 'MYBOX local'+('+dirty' if dirty else ''),
+        'release': release_label(line, revision, dirty),
         'branch': branch, 'line': line['branch'], 'commit': commit, 'upstream_release': line['upstream_tag'],
         'upstream_commit': line['upstream_commit'],
         'source_author': display_name(git(repo, 'show', '-s', '--format=%an', 'HEAD')),
@@ -92,12 +101,12 @@ def load_verified(build_dir, line, commit, revision):
     expected = {'revision': revision, 'line': line['branch'], 'commit': commit,
                 'upstream_commit': line['upstream_commit'], 'upstream_release': line['upstream_tag']}
     if revision:
-        expected['branch'] = line['branch']
+        expected['branch'] = line.get('release_branch', line['branch'])
     if any(info.get(key) != value for key, value in expected.items()):
         raise ValueError('Build identity does not match the requested revision/source/INAV line; rebuild before packaging')
     if revision and info.get('source_state') != 'clean':
         raise ValueError('A release cannot package dirty source')
-    expected_release = f'MYBOX r{revision}-dev' if revision else 'MYBOX local'+('+dirty' if info.get('source_state') == 'dirty' else '')
+    expected_release = release_label(line, revision, info.get('source_state') == 'dirty')
     if info.get('release') != expected_release:
         raise ValueError('Build identity release label mismatch')
     when = datetime.strptime(info['built_at_utc'], '%Y-%m-%dT%H:%M:%SZ')
