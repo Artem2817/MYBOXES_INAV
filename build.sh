@@ -48,7 +48,8 @@ done
 build_dir="${BUILD_DIR:-$checkout/build-mybox}"
 python3 "$overlay_dir/tools/build_info.py" --checkout "$checkout" --build-dir "$build_dir"
 cmake -S "$checkout" -B "$build_dir" -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release -DWARNINGS_AS_ERRORS=ON
-cmake --build "$build_dir" --parallel "${JOBS:-4}" \
-    --target MYBOXH743MINIV2 MYBOXH743MINIV2VIB_BENCH
+target_config=$(python3 "$overlay_dir/tools/release_metadata.py" --targets "${MYBOX_BOARDS:-both}")
+mapfile -t build_targets <<< "$target_config"
+cmake --build "$build_dir" --parallel "${JOBS:-4}" --target "${build_targets[@]}"
 
 printf '\nHEX files are in %s\n' "$build_dir"
