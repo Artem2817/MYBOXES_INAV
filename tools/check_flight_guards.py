@@ -6,8 +6,14 @@ import hashlib, json, re, subprocess, sys, tempfile
 root=Path(sys.argv[1]).resolve()
 baseline=json.loads(Path(__file__).with_name("r17-flight-behavior-baseline.json").read_text())
 for name, expected in baseline.items():
-    assert hashlib.sha256((root/name).read_bytes()).hexdigest()==expected, "Flight behaviour source changed: "+name
-print(f"Flight logic: {len(baseline)} control files unchanged; Vib integration tested separately; no new disarm/watchdog")
+    observed=hashlib.sha256((root/name).read_bytes()).hexdigest()
+    if name == "src/main/sensors/barometer.c" and observed != expected:
+        from check_baro_profile_isolation import verify
+        approved=verify(root)
+        assert approved["baseline_source_sha256"]==expected, "Historical baseline provenance changed"
+    else:
+        assert observed==expected, "Flight behaviour source changed: "+name
+print(f"Flight logic: {len(baseline)} control files unchanged or profile-isolated against their historical snapshot; Vib integration tested separately; no new disarm/watchdog")
 def function(path, signature):
     text=(root/path).read_text(); start=text.index(signature);brace=text.index("{",start);end,depth=brace+1,1
     while depth:

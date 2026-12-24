@@ -116,6 +116,7 @@ jobs:
 
       - name: Test dual SPA06 selection, bias and real navigation freshness
         run: |
+          python3 tools/check_baro_profile_isolation.py upstream
           python3 tools/check_baro_failover.py
           python3 tools/check_baro_integration.py upstream
 
