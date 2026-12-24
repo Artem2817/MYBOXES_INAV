@@ -89,7 +89,7 @@ def main():
     line = load_line()
     if args.artifact_revision and (set(args.boards) != {"mini-v2-vib"} or not args.revision or line.get("build_version") != "1.0.0"):
         parser.error("axes1 is limited to Mini 1.2 Vib DEV 1.0.0")
-    descriptions = load_changes(args.changes_file, required=bool(args.revision and line.get("build_version")))
+    descriptions = load_changes(args.changes_file, required=bool(args.revision and line.get("build_version")), boards=args.boards)
     source_commit = check_checkout(line, args.checkout)
     upstream_release = line["upstream_tag"]
     version = upstream_release.split("-", 1)[0]

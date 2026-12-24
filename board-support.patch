@@ -137,6 +137,130 @@ index 1cfd028..ffb389f 100755
      drivers/compass/compass_msp.c
      drivers/compass/compass_msp.h
  
+diff --git a/src/main/blackbox/blackbox.c b/src/main/blackbox/blackbox.c
+index e2ba509..bea8261 100644
+--- a/src/main/blackbox/blackbox.c
++++ b/src/main/blackbox/blackbox.c
+@@ -31,6 +31,10 @@
+ #include "build/debug.h"
+ #include "build/version.h"
+ 
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++#include "build/mybox_build_info.h"
++#endif
++
+ #include "common/axis.h"
+ #include "common/encoding.h"
+ #include "common/maths.h"
+@@ -375,7 +379,7 @@ static const blackboxDeltaFieldDefinition_t blackboxMainFields[] = {
+     {"accSmooth",   0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"accSmooth",   1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"accSmooth",   2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+-    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
++    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(PREVIOUS),      .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
+     {"attitude",    0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+     {"attitude",    1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+     {"attitude",    2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
+@@ -1204,7 +1208,8 @@ static void writeInterframe(void)
+      */
+     blackboxWriteSignedVB((int32_t) (blackboxHistory[0]->time - 2 * blackboxHistory[1]->time + blackboxHistory[2]->time));
+ 
+-    int32_t deltas[8];
++    // Up to nine optional values: VBAT, current, mag XYZ, baro, pitot, surface and RSSI.
++    int32_t deltas[9];
+     arraySubInt32(deltas, blackboxCurrent->axisPID_Setpoint, blackboxLast->axisPID_Setpoint, XYZ_AXIS_COUNT);
+     blackboxWriteSignedVBArray(deltas, XYZ_AXIS_COUNT);
+ 
+@@ -1328,7 +1333,10 @@ static void writeInterframe(void)
+         deltas[optionalFieldCount++] = (int32_t) blackboxCurrent->rssi - blackboxLast->rssi;
+     }
+ 
+-    blackboxWriteTag8_8SVB(deltas, optionalFieldCount);
++    // TAG8_8SVB has one presence bit per value. Match the reader's groups of at most eight.
++    for (int offset = 0; offset < optionalFieldCount; offset += 8) {
++        blackboxWriteTag8_8SVB(deltas + offset, MIN(optionalFieldCount - offset, 8));
++    }
+ 
+     //Since gyros, accs and motors are noisy, base their predictions on the average of the history:
+     blackboxWriteArrayUsingAveragePredictor16(offsetof(blackboxMainState_t, gyroADC),   XYZ_AXIS_COUNT);
+@@ -1906,6 +1914,20 @@ static void loadMainState(timeUs_t currentTimeUs)
+     blackboxCurrent->navSurface = navActualSurface;
+ }
+ 
++static uint8_t blackboxGetRssiEncoding(void)
++{
++    int optionalFieldCount = 0;
++    for (unsigned int i = 0; i < ARRAYLEN(blackboxMainFields); i++) {
++        const blackboxDeltaFieldDefinition_t *field = &blackboxMainFields[i];
++        if (field->Pencode == ENCODING(TAG8_8SVB) && testBlackboxCondition(field->condition)) {
++            optionalFieldCount++;
++        }
++    }
++
++    // Explicitly describe a ninth value so readers do not apply the old INAV omission workaround.
++    return optionalFieldCount > 8 ? ENCODING(SIGNED_VB) : ENCODING(TAG8_8SVB);
++}
++
+ /**
+  * Transmit the header information for the given field definitions. Transmitted header lines look like:
+  *
+@@ -2006,7 +2028,13 @@ static bool sendFieldDefinition(char mainFrameChar, char deltaFrameChar, const v
+                 }
+             } else {
+                 //The other headers are integers
+-                blackboxPrintf("%d", def->arr[xmitState.headerIndex - 1]);
++                uint8_t value = def->arr[xmitState.headerIndex - 1];
++                if (mainFrameChar == 'I' && deltaFrameChar == 'P'
++                    && xmitState.headerIndex == BLACKBOX_DELTA_FIELD_HEADER_COUNT - 1
++                    && strcmp(def->name, "rssi") == 0) {
++                    value = blackboxGetRssiEncoding();
++                }
++                blackboxPrintf("%d", value);
+             }
+         }
+     }
+@@ -2059,6 +2087,16 @@ static bool blackboxWriteSysinfo(void)
+         BLACKBOX_PRINT_HEADER_LINE("Firmware type", "%s",                   "Cleanflight");
+         BLACKBOX_PRINT_HEADER_LINE("Firmware revision", "INAV %s (%s) %s",  FC_VERSION_STRING, shortGitRevision, targetName);
+         BLACKBOX_PRINT_HEADER_LINE("Firmware date", "%s %s",                buildDate, buildTime);
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX release", "%s", MYBOX_BUILD_RELEASE);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source branch", "%s", MYBOX_BUILD_BRANCH);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source commit", "%s", MYBOX_BUILD_COMMIT);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX INAV commit", "%s", MYBOX_BUILD_UPSTREAM_COMMIT);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source author", "%s", MYBOX_BUILD_AUTHOR);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX build operator", "%s", MYBOX_BUILD_OPERATOR);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX build UTC", "%s", MYBOX_BUILD_UTC);
++        BLACKBOX_PRINT_HEADER_LINE("MYBOX source state", "%s", MYBOX_BUILD_SOURCE_STATE);
++#endif
+         BLACKBOX_PRINT_HEADER_LINE("Log start datetime", "%s",              blackboxGetStartDateTime(buf));
+         BLACKBOX_PRINT_HEADER_LINE("Craft name", "%s",                      systemConfig()->craftName);
+         BLACKBOX_PRINT_HEADER_LINE("P interval", "%u/%u",                   blackboxConfig()->rate_num, blackboxConfig()->rate_denom);
+diff --git a/src/main/build/version.c b/src/main/build/version.c
+index 566f5b6..4fe9345 100644
+--- a/src/main/build/version.c
++++ b/src/main/build/version.c
+@@ -17,8 +17,17 @@
+ 
+ #include "version.h"
+ 
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++#include "build/mybox_build_info.h"
++#endif
++
+ const char * const targetName = __TARGET__;
+ const char * const compilerVersion = __VERSION__;
+ const char * const shortGitRevision = __REVISION__;
++#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
++const char * const buildDate = MYBOX_BUILD_DATE;
++const char * const buildTime = MYBOX_BUILD_TIME;
++#else
+ const char * const buildDate = __DATE__;
+-const char * const buildTime = __TIME__;
+\ No newline at end of file
++const char * const buildTime = __TIME__;
++#endif
+\ No newline at end of file
 diff --git a/src/main/config/parameter_group_ids.h b/src/main/config/parameter_group_ids.h
 index fe52a22..86137c1 100644
 --- a/src/main/config/parameter_group_ids.h
@@ -1951,7 +2075,7 @@ index 23b9c34..71492d3 100644
  
  #endif
 diff --git a/src/main/fc/cli.c b/src/main/fc/cli.c
-index 73c6591..050969c 100644
+index 73c6591..6c3e3bf 100644
 --- a/src/main/fc/cli.c
 +++ b/src/main/fc/cli.c
 @@ -25,6 +25,9 @@
@@ -2104,7 +2228,7 @@ index 73c6591..050969c 100644
      cliPrintLinef("System Uptime: %d seconds", millis() / 1000);
      rtcGetDateTime(&dt);
      dateTimeFormatLocal(buf, &dt);
-@@ -4189,6 +4262,37 @@ static void cliStatus(char *cmdline)
+@@ -4189,6 +4262,46 @@ static void cliStatus(char *cmdline)
  #endif // for if at32
  #endif // for SITL
  
@@ -2124,6 +2248,15 @@ index 73c6591..050969c 100644
 +        sensors(SENSOR_GYRO) ? myboxActiveImuIndex() : -1, gyroConfig()->gyro_to_use);
 +    cliPrintLinef("MYBOX active barometer: %d (preferred %d)",
 +        myboxActiveBarometerIndex(), myboxSensorConfig()->barometerIndex);
++    myboxBaroStatus_t baroStatus;
++    myboxBarometerGetStatus(&baroStatus);
++    cliPrintLinef("MYBOX baro: available 0x%02x, aligned 0x%02x, pair %s, %s; switches %lu, returns %lu",
++        baroStatus.availableMask, baroStatus.alignedMask, baroStatus.diverged ? "DISAGREE" : baroStatus.pairReady ? "READY" : "WAIT",
++        baroStatus.reason, (unsigned long)baroStatus.switches, (unsigned long)baroStatus.recoveries);
++    cliPrintLinef("MYBOX baro offsets: %ld/%ld cm, MAD %ld cm, alignment age %lu ms; errors %lu/%lu, age %lu/%lu ms",
++        (long)lrintf(baroStatus.offsetCm[0]), (long)lrintf(baroStatus.offsetCm[1]), (long)lrintf(baroStatus.pairSpreadCm),
++        (unsigned long)baroStatus.alignmentAgeMs, (unsigned long)baroStatus.errors[0], (unsigned long)baroStatus.errors[1],
++        (unsigned long)baroStatus.ageMs[0], (unsigned long)baroStatus.ageMs[1]);
 +    for (uint8_t index = 0; index < 2; ++index) {
 +        int16_t temperature;
 +        int32_t pressure;
@@ -2142,7 +2275,7 @@ index 73c6591..050969c 100644
      cliPrintLinef("Sensor status: GYRO=%s, ACC=%s, MAG=%s, BARO=%s, RANGEFINDER=%s, OPFLOW=%s, PITOT=%s, GPS=%s",
          hardwareSensorStatusNames[getHwGyroStatus()],
          hardwareSensorStatusNames[getHwAccelerometerStatus()],
-@@ -4429,6 +4533,9 @@ static void cliVersion(char *cmdline)
+@@ -4429,6 +4542,9 @@ static void cliVersion(char *cmdline)
      cliPrintLinef("# GCC-%s",
          compilerVersion
      );
@@ -2191,7 +2324,7 @@ index 8ac4b36..b274467 100644
              osdCharacter_t chr;
              size_t osdCharacterBytes;
 diff --git a/src/main/fc/fc_tasks.c b/src/main/fc/fc_tasks.c
-index 31143e9..c91b771 100755
+index 31143e9..5312b2d 100755
 --- a/src/main/fc/fc_tasks.c
 +++ b/src/main/fc/fc_tasks.c
 @@ -20,6 +20,9 @@
@@ -2214,13 +2347,18 @@ index 31143e9..c91b771 100755
  }
  
  #ifdef USE_GPS
-@@ -205,6 +211,11 @@ void taskUpdateBaro(timeUs_t currentTimeUs)
+@@ -205,6 +211,16 @@ void taskUpdateBaro(timeUs_t currentTimeUs)
          rescheduleTask(TASK_SELF, newDeadline);
      }
  
 +#ifdef USE_MYBOX_V2_SENSORS
 +    if (!baroIsHealthy()) {
 +        return;
++    }
++#endif
++#ifdef USE_MYBOX_VIB
++    if (!myboxBarometerUpdateReady()) {
++        return; // No new conversion: do not make a cached pressure look fresh to navigation.
 +    }
 +#endif
      updatePositionEstimator_BaroTopic(currentTimeUs);
@@ -2941,20 +3079,23 @@ index 5ed555c..3cf38df 100644
  bool accIsHealthy(void);
  bool accGetCalibrationAxisStatus(int axis);
 diff --git a/src/main/sensors/barometer.c b/src/main/sensors/barometer.c
-index aaea9dd..ae6b7e8 100644
+index aaea9dd..c34b79c 100644
 --- a/src/main/sensors/barometer.c
 +++ b/src/main/sensors/barometer.c
-@@ -50,6 +50,9 @@
+@@ -50,6 +50,12 @@
  
  #include "sensors/barometer.h"
  #include "sensors/sensors.h"
 +#ifdef USE_MYBOX_V2_SENSORS
 +#include "mybox_sensors.h"
 +#endif
++#ifdef USE_MYBOX_VIB
++#include "mybox_baro_manager.h"
++#endif
  
  #ifdef USE_HARDWARE_REVISION_DETECTION
  #include "hardware_revision.h"
-@@ -253,12 +256,90 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse)
+@@ -253,12 +259,153 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse)
      return true;
  }
  
@@ -2970,12 +3111,67 @@ index aaea9dd..ae6b7e8 100644
 +
 +static myboxPressureSample_t selectedBaroSample;
 +#ifdef USE_MYBOX_VIB
++static myboxBaroManager_t barometerManager;
++static bool barometerOutputNew;
++static float barometerAltitudeOffsetCm;
++static float pressureToAltitude(const float pressure);
++
 +int8_t myboxActiveBarometerIndex(void)
 +{
-+    if (detectedSensors[SENSOR_INDEX_BARO] != BARO_SPL06) {
-+        return -1;
++    return detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06 && myboxBaroManagerHealthy(&barometerManager, millis()) ?
++        barometerManager.active : -1;
++}
++
++bool myboxBarometerUpdateReady(void)
++{
++    return detectedSensors[SENSOR_INDEX_BARO] != BARO_SPL06 || barometerOutputNew;
++}
++
++void myboxBarometerGetStatus(myboxBaroStatus_t *status)
++{
++    const uint32_t now = millis();
++    status->active = myboxActiveBarometerIndex();
++    status->availableMask = myboxBaroManagerAvailable(&barometerManager, now);
++    status->alignedMask = !barometerManager.diverged && now - barometerManager.alignmentMs <= 10000U ?
++        barometerManager.alignedMask : (barometerManager.active >= 0 ? 1U << barometerManager.active : 0);
++    status->pairReady = barometerManager.pairReady && now - barometerManager.pairLastMs <= 250U;
++    status->diverged = barometerManager.diverged;
++    status->pairSpreadCm = barometerManager.pairSpreadCm;
++    status->outputReady = barometerOutputNew;
++    status->switches = barometerManager.switches;
++    status->recoveries = barometerManager.recoveries;
++    status->alignmentAgeMs = now - barometerManager.alignmentMs;
++    status->reason = barometerManager.active >= 0 &&
++        now - barometerManager.sensor[barometerManager.active].lastValidMs > 250U ?
++        "STALE" : myboxBaroManagerReason(&barometerManager);
++    for (uint8_t index = 0; index < 2; index++) {
++        status->errors[index] = barometerManager.sensor[index].errors;
++        status->ageMs[index] = barometerManager.sensor[index].seen ? now - barometerManager.sensor[index].lastValidMs : UINT32_MAX;
++        status->offsetCm[index] = barometerManager.offsetCm[index];
 +    }
-+    return baro.dev.busDev->descriptorPtr->tag;
++}
++
++static float myboxBaroMeasurementAltitude(const myboxPressureSample_t *sample)
++{
++    float altitude = pressureToAltitude(sample->pressure);
++    // Evaluate the established INAV correction without touching its calibration state.
++    if (barometerConfig()->baro_temp_correction &&
++        sensor_comp_data[SENSOR_INDEX_BARO].calibrationState == SENSOR_TEMP_CAL_COMPLETE) {
++        altitude += sensor_comp_data[SENSOR_INDEX_BARO].correctionFactor *
++            CENTIDEGREES_TO_DEGREES(sensor_comp_data[SENSOR_INDEX_BARO].referenceTemp - sample->temperature);
++    }
++    return altitude;
++}
++
++static void myboxBaroInput(myboxBaroInput_t input[2], const baroDev_t *device, const myboxPressureSample_t *sample)
++{
++    const uint8_t index = device->busDev->descriptorPtr->tag;
++    if (index >= 2) {
++        return;
++    }
++    input[index] = (myboxBaroInput_t){ .present = true, .valid = sample->valid,
++        .pressurePa = sample->pressure, .temperatureCentiC = sample->temperature,
++        .altitudeCm = sample->valid ? myboxBaroMeasurementAltitude(sample) : NAN };
 +}
 +
 +static myboxPressureSample_t secondaryBaroSample;
@@ -3000,25 +3196,33 @@ index aaea9dd..ae6b7e8 100644
 +
 +bool myboxBarometerSample(uint8_t index, int32_t *pressurePa)
 +{
++#ifdef USE_MYBOX_VIB
++    if (index < 2 && barometerManager.sensor[index].seen && barometerManager.sensor[index].valid &&
++        millis() - barometerManager.sensor[index].lastValidMs <= 250U) {
++        *pressurePa = barometerManager.sensor[index].pressurePa;
++        return true;
++    }
++#else
 +    if (detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06
 +        && baro.dev.busDev->descriptorPtr->tag == index && selectedBaroSample.valid) {
 +        *pressurePa = selectedBaroSample.pressure;
 +        return true;
 +    }
-+#ifdef USE_MYBOX_VIB
-+    if (secondaryBaroPresent && secondaryBaro.busDev->descriptorPtr->tag == index && secondaryBaroSample.valid) {
-+        *pressurePa = secondaryBaroSample.pressure;
-+        return true;
-+    }
 +#endif
 +    return false;
 +}
++
 +#endif
 +
  bool baroInit(void)
  {
 -    if (!baroDetect(&baro.dev, barometerConfig()->baro_hardware)) {
 -        return false;
++#ifdef USE_MYBOX_VIB
++    myboxBaroManagerInit(&barometerManager, myboxSensorConfig()->barometerIndex);
++    barometerOutputNew = false;
++    barometerAltitudeOffsetCm = 0;
++#endif
 +    const baroSensor_e requested = barometerConfig()->baro_hardware;
 +    bool detected = baroDetect(&baro.dev, requested);
 +#ifdef USE_MYBOX_VIB
@@ -3048,7 +3252,17 @@ index aaea9dd..ae6b7e8 100644
  }
  
  typedef enum {
-@@ -276,6 +357,33 @@ uint32_t baroUpdate(void)
+@@ -269,6 +416,9 @@ typedef enum {
+ uint32_t baroUpdate(void)
+ {
+     static barometerState_e state = BAROMETER_NEEDS_SAMPLES;
++#ifdef USE_MYBOX_VIB
++    barometerOutputNew = false;
++#endif
+ 
+ #ifdef USE_SIMULATOR
+     if (ARMING_FLAG(SIMULATOR_MODE_HITL)) {
+@@ -276,6 +426,52 @@ uint32_t baroUpdate(void)
      }
  #endif
  
@@ -3070,10 +3284,29 @@ index aaea9dd..ae6b7e8 100644
 +            myboxBaroCollect(&secondaryBaro, &secondaryBaroSample);
 +        }
 +#endif
++#ifdef USE_MYBOX_VIB
++        myboxBaroInput_t input[2] = {0};
++        myboxBaroInput(input, &baro.dev, &selectedBaroSample);
++        if (secondaryBaroPresent) {
++            myboxBaroInput(input, &secondaryBaro, &secondaryBaroSample);
++        }
++        const bool compensationReady = barometerConfig()->baro_temp_correction &&
++            sensor_comp_data[SENSOR_INDEX_BARO].calibrationState == SENSOR_TEMP_CAL_COMPLETE;
++        myboxBaroManagerUpdate(&barometerManager, input, millis(), myboxSensorConfig()->barometerIndex,
++            ARMING_FLAG(ARMED), compensationReady);
++        if (barometerManager.outputReady) {
++            const myboxBaroSensor_t *source = &barometerManager.sensor[barometerManager.active];
++            baro.baroPressure = source->pressurePa;
++            baro.baroTemperature = source->temperatureCentiC;
++            barometerAltitudeOffsetCm = barometerManager.offsetCm[barometerManager.active];
++            barometerOutputNew = true;
++        }
++#else
 +        if (selectedBaroSample.valid) {
 +            baro.baroPressure = selectedBaroSample.pressure;
 +            baro.baroTemperature = selectedBaroSample.temperature;
 +        }
++#endif
 +        state = BAROMETER_NEEDS_SAMPLES;
 +        return baro.dev.ut_delay;
 +    }
@@ -3082,13 +3315,49 @@ index aaea9dd..ae6b7e8 100644
      switch (state) {
          default:
          case BAROMETER_NEEDS_SAMPLES:
-@@ -359,6 +467,11 @@ int16_t baroGetTemperature(void)
+@@ -327,8 +523,19 @@ void baroStartCalibration(void)
+ 
+ int32_t baroCalculateAltitude(void)
+ {
++#ifdef USE_MYBOX_VIB
++    if (detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06 && !baroIsHealthy()) {
++        return baro.BaroAlt; // The task does not publish this value as a fresh sample.
++    }
++#endif
+     if (!baroIsCalibrationComplete()) {
++#ifdef USE_MYBOX_VIB
++        const float alignedPressure = detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06 ?
++            altitudeToPressure(pressureToAltitude(baro.baroPressure) + barometerAltitudeOffsetCm) : baro.baroPressure;
++        zeroCalibrationAddValueS(&zeroCalibration, alignedPressure);
++#else
+         zeroCalibrationAddValueS(&zeroCalibration, baro.baroPressure);
++#endif
+ 
+         if (zeroCalibrationIsCompleteS(&zeroCalibration)) {
+             zeroCalibrationGetZeroS(&zeroCalibration, &baroGroundPressure);
+@@ -342,6 +549,11 @@ int32_t baroCalculateAltitude(void)
+         // calculates height from ground via baro readings
+         baro.BaroAlt = pressureToAltitude(baro.baroPressure) - baroGroundAltitude;
+         baro.BaroAlt += applySensorTempCompensation(baro.baroTemperature, baro.BaroAlt, SENSOR_INDEX_BARO);
++#ifdef USE_MYBOX_VIB
++        if (detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06) {
++            baro.BaroAlt += barometerAltitudeOffsetCm;
++        }
++#endif
+    }
+ 
+     return baro.BaroAlt;
+@@ -359,6 +571,15 @@ int16_t baroGetTemperature(void)
  
  bool baroIsHealthy(void)
  {
 +#ifdef USE_MYBOX_V2_SENSORS
 +    if (detectedSensors[SENSOR_INDEX_BARO] == BARO_SPL06) {
++#ifdef USE_MYBOX_VIB
++        return myboxBaroManagerHealthy(&barometerManager, millis());
++#else
 +        return selectedBaroSample.valid;
++#endif
 +    }
 +#endif
      return sensors(SENSOR_BARO);
@@ -3330,127 +3599,3 @@ index 72091d4..bb59e73 100644
  void gyroGetMeasuredRotationRate(fpVector3_t *imuMeasuredRotationBF);
  void gyroUpdate(void);
  void gyroFilter(void);
-diff --git a/src/main/blackbox/blackbox.c b/src/main/blackbox/blackbox.c
-index e2ba509..bea8261 100644
---- a/src/main/blackbox/blackbox.c
-+++ b/src/main/blackbox/blackbox.c
-@@ -31,6 +31,10 @@
- #include "build/debug.h"
- #include "build/version.h"
- 
-+#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
-+#include "build/mybox_build_info.h"
-+#endif
-+
- #include "common/axis.h"
- #include "common/encoding.h"
- #include "common/maths.h"
-@@ -375,7 +379,7 @@ static const blackboxDeltaFieldDefinition_t blackboxMainFields[] = {
-     {"accSmooth",   0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
-     {"accSmooth",   1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
-     {"accSmooth",   2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
--    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
-+    {"accVib",     -1, UNSIGNED, .Ipredict = PREDICT(0),       .Iencode = ENCODING(UNSIGNED_VB), .Ppredict = PREDICT(PREVIOUS),      .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ACC},
-     {"attitude",    0, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
-     {"attitude",    1, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
-     {"attitude",    2, SIGNED,   .Ipredict = PREDICT(0),       .Iencode = ENCODING(SIGNED_VB),   .Ppredict = PREDICT(AVERAGE_2),     .Pencode = ENCODING(SIGNED_VB), FLIGHT_LOG_FIELD_CONDITION_ATTITUDE},
-@@ -1204,7 +1208,8 @@ static void writeInterframe(void)
-      */
-     blackboxWriteSignedVB((int32_t) (blackboxHistory[0]->time - 2 * blackboxHistory[1]->time + blackboxHistory[2]->time));
- 
--    int32_t deltas[8];
-+    // Up to nine optional values: VBAT, current, mag XYZ, baro, pitot, surface and RSSI.
-+    int32_t deltas[9];
-     arraySubInt32(deltas, blackboxCurrent->axisPID_Setpoint, blackboxLast->axisPID_Setpoint, XYZ_AXIS_COUNT);
-     blackboxWriteSignedVBArray(deltas, XYZ_AXIS_COUNT);
- 
-@@ -1328,7 +1333,10 @@ static void writeInterframe(void)
-         deltas[optionalFieldCount++] = (int32_t) blackboxCurrent->rssi - blackboxLast->rssi;
-     }
- 
--    blackboxWriteTag8_8SVB(deltas, optionalFieldCount);
-+    // TAG8_8SVB has one presence bit per value. Match the reader's groups of at most eight.
-+    for (int offset = 0; offset < optionalFieldCount; offset += 8) {
-+        blackboxWriteTag8_8SVB(deltas + offset, MIN(optionalFieldCount - offset, 8));
-+    }
- 
-     //Since gyros, accs and motors are noisy, base their predictions on the average of the history:
-     blackboxWriteArrayUsingAveragePredictor16(offsetof(blackboxMainState_t, gyroADC),   XYZ_AXIS_COUNT);
-@@ -1906,6 +1914,20 @@ static void loadMainState(timeUs_t currentTimeUs)
-     blackboxCurrent->navSurface = navActualSurface;
- }
- 
-+static uint8_t blackboxGetRssiEncoding(void)
-+{
-+    int optionalFieldCount = 0;
-+    for (unsigned int i = 0; i < ARRAYLEN(blackboxMainFields); i++) {
-+        const blackboxDeltaFieldDefinition_t *field = &blackboxMainFields[i];
-+        if (field->Pencode == ENCODING(TAG8_8SVB) && testBlackboxCondition(field->condition)) {
-+            optionalFieldCount++;
-+        }
-+    }
-+
-+    // Explicitly describe a ninth value so readers do not apply the old INAV omission workaround.
-+    return optionalFieldCount > 8 ? ENCODING(SIGNED_VB) : ENCODING(TAG8_8SVB);
-+}
-+
- /**
-  * Transmit the header information for the given field definitions. Transmitted header lines look like:
-  *
-@@ -2006,7 +2028,13 @@ static bool sendFieldDefinition(char mainFrameChar, char deltaFrameChar, const v
-                 }
-             } else {
-                 //The other headers are integers
--                blackboxPrintf("%d", def->arr[xmitState.headerIndex - 1]);
-+                uint8_t value = def->arr[xmitState.headerIndex - 1];
-+                if (mainFrameChar == 'I' && deltaFrameChar == 'P'
-+                    && xmitState.headerIndex == BLACKBOX_DELTA_FIELD_HEADER_COUNT - 1
-+                    && strcmp(def->name, "rssi") == 0) {
-+                    value = blackboxGetRssiEncoding();
-+                }
-+                blackboxPrintf("%d", value);
-             }
-         }
-     }
-@@ -2059,6 +2087,16 @@ static bool blackboxWriteSysinfo(void)
-         BLACKBOX_PRINT_HEADER_LINE("Firmware type", "%s",                   "Cleanflight");
-         BLACKBOX_PRINT_HEADER_LINE("Firmware revision", "INAV %s (%s) %s",  FC_VERSION_STRING, shortGitRevision, targetName);
-         BLACKBOX_PRINT_HEADER_LINE("Firmware date", "%s %s",                buildDate, buildTime);
-+#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX release", "%s", MYBOX_BUILD_RELEASE);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX source branch", "%s", MYBOX_BUILD_BRANCH);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX source commit", "%s", MYBOX_BUILD_COMMIT);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX INAV commit", "%s", MYBOX_BUILD_UPSTREAM_COMMIT);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX source author", "%s", MYBOX_BUILD_AUTHOR);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX build operator", "%s", MYBOX_BUILD_OPERATOR);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX build UTC", "%s", MYBOX_BUILD_UTC);
-+        BLACKBOX_PRINT_HEADER_LINE("MYBOX source state", "%s", MYBOX_BUILD_SOURCE_STATE);
-+#endif
-         BLACKBOX_PRINT_HEADER_LINE("Log start datetime", "%s",              blackboxGetStartDateTime(buf));
-         BLACKBOX_PRINT_HEADER_LINE("Craft name", "%s",                      systemConfig()->craftName);
-         BLACKBOX_PRINT_HEADER_LINE("P interval", "%u/%u",                   blackboxConfig()->rate_num, blackboxConfig()->rate_denom);
-diff --git a/src/main/build/version.c b/src/main/build/version.c
-index 566f5b6..4fe9345 100644
---- a/src/main/build/version.c
-+++ b/src/main/build/version.c
-@@ -17,8 +17,17 @@
- 
- #include "version.h"
- 
-+#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
-+#include "build/mybox_build_info.h"
-+#endif
-+
- const char * const targetName = __TARGET__;
- const char * const compilerVersion = __VERSION__;
- const char * const shortGitRevision = __REVISION__;
-+#if defined(MYBOXH743MINI) || defined(MYBOXH743MINIV2) || defined(MYBOXH743MINIV2VIB_BENCH)
-+const char * const buildDate = MYBOX_BUILD_DATE;
-+const char * const buildTime = MYBOX_BUILD_TIME;
-+#else
- const char * const buildDate = __DATE__;
--const char * const buildTime = __TIME__;
-\ No newline at end of file
-+const char * const buildTime = __TIME__;
-+#endif
-\ No newline at end of file

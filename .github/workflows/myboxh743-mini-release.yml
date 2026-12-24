@@ -1,21 +1,27 @@
 name: Publish Mini firmware (INAV 9 or 10)
-run-name: INAV 10 Mini 1.2 and Vib — DEV ${{ inputs.build_version }}
+run-name: INAV 10 Mini 1.2 / selected model — DEV ${{ inputs.build_version }}
 
 on:
   workflow_dispatch:
     inputs:
+      boards:
+        description: "Models to publish; each model keeps its independent current version"
+        type: choice
+        required: true
+        default: mini-v2-vib
+        options: [mini-v2-vib, mini-v2, both]
       changes_mini12:
         description: "Public: change and practical benefit on Mini 1.2 (10–4000 characters, no private data)"
-        required: true
+        required: false
         type: string
       changes_mini12_vib:
         description: "Public: change and practical benefit on Mini 1.2 Vib (10–4000 characters, no private data)"
-        required: true
+        required: false
         type: string
       build_version:
         description: "Build semver (for example 1.0.1). Source/upstream pin stays unchanged; immutable DEV release."
         required: true
-        default: "1.0.0"
+        default: "1.0.1"
         type: string
 
 permissions:
@@ -36,6 +42,7 @@ jobs:
       - name: Reject a release from the wrong branch
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
+          MYBOX_BOARDS: ${{ inputs.boards }}
           MYBOX_BUILD_VERSION: ${{ inputs.build_version }}
           CHANGES_MINI12: ${{ inputs.changes_mini12 }}
           CHANGES_MINI12_VIB: ${{ inputs.changes_mini12_vib }}
@@ -47,20 +54,25 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/validate-firmware.yml
     with:
+      boards: ${{ inputs.boards }}
       revision: "1"
       build_version: ${{ inputs.build_version }}
       changes_mini12: ${{ inputs.changes_mini12 }}
       changes_mini12_vib: ${{ inputs.changes_mini12_vib }}
 
   release:
-    name: Publish both verified prereleases
+    name: Publish selected verified prereleases
     needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
+      MYBOX_BOARDS: ${{ inputs.boards }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: myboxes-inav-10-firmware
@@ -68,7 +80,10 @@ jobs:
 
       - name: Validate the release assets and reserve the version
         run: |
-          for directory in dist/mini-v2 dist/mini-v2-vib; do
+          board_config=$(python3 tools/release_metadata.py --boards "$MYBOX_BOARDS")
+          mapfile -t release_boards <<< "$board_config"
+          for board in "${release_boards[@]}"; do
+            directory="dist/$board"
             (cd "$directory" && sha256sum --check SHA256SUMS.txt)
             tag=$(jq -er .release "$directory/manifest.json")
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -79,7 +94,10 @@ jobs:
 
       - name: Publish to GitHub Releases
         run: |
-          for directory in dist/mini-v2 dist/mini-v2-vib; do
+          board_config=$(python3 tools/release_metadata.py --boards "$MYBOX_BOARDS")
+          mapfile -t release_boards <<< "$board_config"
+          for board in "${release_boards[@]}"; do
+            directory="dist/$board"
             manifest="$directory/manifest.json"
             tag=$(jq -er .release "$manifest")
             title=$(jq -er '.board_name + " · INAV " + .upstream_release + " · DEV " + .build_version' "$manifest")

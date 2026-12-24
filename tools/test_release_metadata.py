@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from release_metadata import capabilities, changes_text, load_changes
+from release_metadata import capabilities, changes_text, load_changes, selected_boards
 
 
 class ReleaseMetadataTests(unittest.TestCase):
@@ -32,6 +32,20 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertNotIn('<b>',value)
         for invalid in ('','   ','x'*4001,'Описание\0недопустимо'):
             with self.assertRaises(ValueError):changes_text(invalid)
+
+    def test_selected_model_versions_do_not_force_other_board_publication(self):
+        self.assertEqual(selected_boards('mini-v2-vib'), ('mini-v2-vib',))
+        self.assertEqual(set(selected_boards('both')), {'mini-v2','mini-v2-vib'})
+        for value in ('', 'mini', 'all; command', 'mini-v2 mini-v2-vib'):
+            with self.assertRaises(ValueError):
+                selected_boards(value)
+        with tempfile.TemporaryDirectory() as name:
+            path=Path(name)/'changes.json'
+            path.write_text(json.dumps({'mini-v2':'','mini-v2-vib':'Резервирование барометров Vib.'}))
+            data=load_changes(path,required=True,boards=('mini-v2-vib',))
+            self.assertEqual(data['mini-v2'],'')
+            with self.assertRaises(ValueError):
+                load_changes(path,required=True,boards=('mini-v2',))
 
 
 if __name__=='__main__':unittest.main()
