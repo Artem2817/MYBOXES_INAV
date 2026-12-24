@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Public per-board descriptions and explicit features for maintained INAV lines."""
+import argparse
+import html
+import json
+import os
+import re
+
+
+def changes_text(value):
+    if not isinstance(value, str):
+        raise ValueError('Missing public change description')
+    text = re.sub(r'<[^>]*>', '', html.unescape(value)).strip()
+    if not 10 <= len(text) <= 4000 or any(ord(c) < 32 and c not in '\n\t' for c in text):
+        raise ValueError('Public change description must contain 10–4000 plain text characters')
+    return text
+
+
+def load_changes(path, required=False):
+    if not path:
+        if required:
+            raise ValueError('A published semantic version requires --changes-file')
+        return {}
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if set(data) != {'mini-v2', 'mini-v2-vib'}:
+        raise ValueError('Change descriptions must identify both Mini 1.2 boards separately')
+    if any(not isinstance(value, str) for value in data.values()):
+        raise ValueError('Change descriptions must be text')
+    return {board: changes_text(value) if value.strip() or required else '' for board, value in data.items()}
+
+
+def capabilities(major, board):
+    if major not in (9, 10) or board not in ('mini-v2', 'mini-v2-vib'):
+        raise ValueError('Unsupported capability profile')
+    return dict(can=major == 10, dshot=True, escTelemetry=True, imuReserve=board == 'mini-v2-vib')
+
+
+if __name__ == '__main__':
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    changes_text(os.environ.get('CHANGES_MINI12', ''))
+    changes_text(os.environ.get('CHANGES_MINI12_VIB', ''))
+    print('Both public board descriptions are valid')

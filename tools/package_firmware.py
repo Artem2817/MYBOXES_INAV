@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 from release_line import check_checkout, load_line
+from release_metadata import load_changes, capabilities
 from build_info import load_verified, revision_number, verify_embedded
 
 
@@ -79,11 +80,13 @@ def main():
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, help="Build directory used by BUILD_DIR; default: <checkout>/build-mybox")
+    parser.add_argument("--changes-file", type=Path, help="JSON with separate public descriptions for Mini 1.2 and Vib")
     parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=("mini-v2", "mini-v2-vib"),
                         help="Package only these boards; default: all boards")
     parser.add_argument("--revision", type=revision_number, default=0, help="Numbered release, or 0 for an explicitly local build")
     args = parser.parse_args()
     line = load_line()
+    descriptions = load_changes(args.changes_file, required=bool(args.revision and line.get("build_version")))
     source_commit = check_checkout(line, args.checkout)
     upstream_release = line["upstream_tag"]
     version = upstream_release.split("-", 1)[0]
@@ -122,8 +125,12 @@ def main():
         }
         if line.get("build_version"):
             manifest["build_version"] = line["build_version"]
+        if board in ("mini-v2", "mini-v2-vib"):
+            manifest["capabilities"] = capabilities(line["inav_major"], board)
+        if descriptions.get(board):
+            manifest["changes"] = descriptions[board]
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        (output / "SHA256SUMS.txt").write_text(f"{checksum}  {filename}\n", encoding="utf-8")
+        (output / "SHA256SUMS.txt").write_text(f"{checksum}  {filename}\n" + sha256((output / "manifest.json").read_bytes()).hexdigest() + "  manifest.json\n", encoding="utf-8")
         print(f"Verified {tag}: {filename}, {image_size} flash bytes", flush=True)
 
 
