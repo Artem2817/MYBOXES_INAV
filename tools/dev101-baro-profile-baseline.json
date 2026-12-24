@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "baseline_overlay_commit": "dac0265ecd67d672b96ee83ec07088b983f4aa67",
+  "source_path": "src/main/sensors/barometer.c",
+  "baseline_source_sha256": "8b77e9de05d970936ba880f7629483f29a2b03a7207a167d28ce240effd44fe8",
+  "approved_vib_source_sha256": "e5997811fd99735ce40ec143dca8f68bdcffb1d7b33cb34266ddb99fca78b592",
+  "non_vib_preprocessed_sha256": {
+    "mini-v2": "57c9f48397d2bcc6097ac2d5c9a88731f3807b0a677d439e4cefc97975350bc9",
+    "mini-v1": "a5f6d9b2eeb60fff710349c8d800f77208c2e321a2ccaf8a744acbb2f646275c"
+  },
+  "approved_source_commit": "23e20abfcdcee132147f4bc789b5c87d360d3730"
+}
