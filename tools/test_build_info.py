@@ -25,6 +25,16 @@ class BuildIdentityTests(unittest.TestCase):
     def identity(self, revision=20):
         return build_info.collect(self.repo, self.line, revision, 'Test Operator', 1796947200)
 
+    def test_new_dev_series_is_distinct_and_checks_source_branch(self):
+        self.line.update(release_series='20261224', release_branch='inav-9')
+        self.assertEqual(self.identity(1)['release'], 'MYBOX DEV 1 [20261224]')
+        self.line['release_branch'] = 'another-line'
+        with self.assertRaisesRegex(ValueError, 'source branch'):
+            self.identity(1)
+        self.line['release_series'] = 'invalid'
+        with self.assertRaises(ValueError):
+            build_info.release_label(self.line, 1)
+
     def test_exact_source_author_and_utc_are_embedded(self):
         info = self.identity()
         self.assertEqual(info['release'], 'MYBOX r20-dev')

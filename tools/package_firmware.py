@@ -94,6 +94,8 @@ def main():
     for board in dict.fromkeys(args.boards):
         target, identifier, board_name = BOARDS[board]
         suffix = f"r{args.revision}-dev" if args.revision else "local-" + project_commit[:8]
+        if line.get("release_series"):
+            suffix = f"dev{args.revision}-{line['release_series']}"
         tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"
         source = build_dir / filename
