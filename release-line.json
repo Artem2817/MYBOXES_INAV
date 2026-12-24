@@ -5,5 +5,5 @@
   "upstream_commit": "e519b69b02e27c8bdc03b4a0889f1baaae211a54",
   "configurator": "9.1",
   "release_series": "20261224",
-  "release_branch": "dev1-refresh-20261224-inav9"
+  "release_branch": "inav-9"
 }

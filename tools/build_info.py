@@ -61,8 +61,10 @@ def header(info):
 def release_label(line, revision, dirty=False):
     series = line.get('release_series')
     if series:
-        if not re.fullmatch(r'[0-9]{8}', series) or not revision:
+        if not re.fullmatch(r'[0-9]{8}', series):
             raise ValueError('A DEV series requires an eight-digit generation and numbered revision')
+        if not revision:
+            return 'MYBOX local'+('+dirty' if dirty else '')
         return f'MYBOX DEV {revision} [{series}]'
     return f'MYBOX r{revision}-dev' if revision else 'MYBOX local'+('+dirty' if dirty else '')
 

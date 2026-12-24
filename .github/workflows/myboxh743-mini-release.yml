@@ -1,5 +1,5 @@
 name: Publish Mini firmware (INAV 9 or 10)
-run-name: INAV 9 Mini, Mini v2 and Mini v2 Vib (r${{ inputs.revision }}-dev)
+run-name: INAV 9 Mini 1.2 and Vib (DEV ${{ inputs.revision }}-dev)
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       revision:
         description: "Positive MYBOXES release revision. Development prereleases; choose a new revision."
         required: true
-        default: "20"
+        default: "2"
         type: string
 
 permissions:
@@ -55,7 +55,7 @@ jobs:
 
       - name: Validate the release assets and reserve the version
         run: |
-          for directory in dist/mini dist/mini-v2 dist/mini-v2-vib; do
+          for directory in dist/mini-v2 dist/mini-v2-vib; do
             (cd "$directory" && sha256sum --check SHA256SUMS.txt)
             tag=$(jq -er .release "$directory/manifest.json")
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -66,10 +66,10 @@ jobs:
 
       - name: Publish to GitHub Releases
         run: |
-          for directory in dist/mini dist/mini-v2 dist/mini-v2-vib; do
+          for directory in dist/mini-v2 dist/mini-v2-vib; do
             manifest="$directory/manifest.json"
             tag=$(jq -er .release "$manifest")
-            title=$(jq -er '.board_name + " INAV " + .version + " r" + (.revision | tostring) + "-dev"' "$manifest")
+            title=$(jq -er '.board_name + " · INAV " + .upstream_release + " · DEV " + (.revision | tostring)' "$manifest")
             firmware=$(jq -er '.files[0].name' "$manifest")
             test "$(jq -er .source_branch "$manifest")" = "inav-9"
             test "$(jq -er .inav_major "$manifest")" = "9"
@@ -78,13 +78,13 @@ jobs:
             notes="$notes Идентификатор MYBOX встроен в version/status и текстовый заголовок Blackbox: номер выпуска, полные коммиты MYBOX и INAV, автор исходного коммита, оператор сборки и время UTC. Упаковка проверяет соответствие этих данных HEX и манифесту. Исправления Blackbox предыдущего выпуска сохранены; полётная логика и настройки не менялись."
             notes="$notes Blackbox открывает FAT16/FAT32 в разделе MBR и без таблицы разделов. SDMMC включает подтяжки CMD/DAT, пробует чтение при старте и повторяет запуск в режиме 1 бит при ошибке."
             notes="$notes DShot доступен в настройках моторов. При двух ESC на PWM1–2 разъёмы PWM3 и дальше доступны для PWM-серв."
-            notes="$notes Ветка inav-9, основа проверенной r15 Stable. Новый выпуск — Dev до проверки на плате. DroneCAN GPS/компас из INAV 10 в эту ветку не переносится автоматически."
+            notes="$notes Ветка inav-9, основа INAV 9.1.0. Новый выпуск — Dev до проверки на плате. DroneCAN GPS/компас из INAV 10 в эту ветку не переносится автоматически."
             if [[ "$directory" == dist/mini-v2-vib ]]; then
-              notes="$notes Оба IMU и оба SPA06-003 доступны для проверки. Приоритет у выносных IMU и барометра. Ориентация выносного ICM-42670-P временная."
+              notes="$notes Оба IMU и оба SPA06-003 доступны для проверки. Приоритет у выносных IMU и барометра. На модуле первичная ICM-45686, снизу основной платы резервная ICM-42670. Оси требуют аппаратного подтверждения."
             fi
             if [[ "$directory" != dist/mini ]]; then
               notes="$notes Подогрев: цель 40 C по умолчанию, PI P=200 I=0.3 IMAX=70 как в ArduPilot, мощность 0–100%, без импульсов 1 Гц. Основной ICM-45686: переворот 180 градусов по крену. Сохранённые настройки не перезаписываются; после смены ориентации нужна калибровка акселерометра."
             fi
             gh release create "$tag" "$directory/$firmware" "$manifest" "$directory/SHA256SUMS.txt" \
-              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --prerelease --notes "$notes"
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --prerelease --latest=false --notes "$notes"
           done

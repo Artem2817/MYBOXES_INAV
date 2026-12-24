@@ -79,7 +79,7 @@ def main():
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, help="Build directory used by BUILD_DIR; default: <checkout>/build-mybox")
-    parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=tuple(BOARDS),
+    parser.add_argument("--boards", nargs="+", choices=tuple(BOARDS), default=("mini-v2", "mini-v2-vib"),
                         help="Package only these boards; default: all boards")
     parser.add_argument("--revision", type=revision_number, default=0, help="Numbered release, or 0 for an explicitly local build")
     args = parser.parse_args()
@@ -94,7 +94,7 @@ def main():
     for board in dict.fromkeys(args.boards):
         target, identifier, board_name = BOARDS[board]
         suffix = f"r{args.revision}-dev" if args.revision else "local-" + project_commit[:8]
-        if line.get("release_series"):
+        if line.get("release_series") and args.revision:
             suffix = f"dev{args.revision}-{line['release_series']}"
         tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"

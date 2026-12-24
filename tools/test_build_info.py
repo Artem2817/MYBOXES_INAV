@@ -28,6 +28,7 @@ class BuildIdentityTests(unittest.TestCase):
     def test_new_dev_series_is_distinct_and_checks_source_branch(self):
         self.line.update(release_series='20261224', release_branch='inav-9')
         self.assertEqual(self.identity(1)['release'], 'MYBOX DEV 1 [20261224]')
+        self.assertEqual(self.identity(0)['release'], 'MYBOX local')
         self.line['release_branch'] = 'another-line'
         with self.assertRaisesRegex(ValueError, 'source branch'):
             self.identity(1)
