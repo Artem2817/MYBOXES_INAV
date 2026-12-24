@@ -42,6 +42,9 @@ class FirmwareHexTests(unittest.TestCase):
 
 
 class SelectedBoardPackagingTests(unittest.TestCase):
+    def test_axes_revision_is_vib_only(self):
+        self.package_selected(build_version='1.0.0', artifact_revision='axes1')
+
     def test_semver_tags_for_current_and_next_build(self):
         for version in ('1.0.0', '1.0.1'):
             self.package_selected(release_series='20261224', build_version=version)
@@ -55,7 +58,7 @@ class SelectedBoardPackagingTests(unittest.TestCase):
     def test_v2_release_does_not_read_or_package_v1(self):
         self.package_selected()
 
-    def package_selected(self, custom_build=False, release_series=None, build_version=None):
+    def package_selected(self, custom_build=False, release_series=None, build_version=None, artifact_revision=None):
         with tempfile.TemporaryDirectory() as temp:
             checkout = Path(temp) / "checkout"
             build = Path(temp) / "custom-build" if custom_build else checkout / "build-mybox"
@@ -74,6 +77,9 @@ class SelectedBoardPackagingTests(unittest.TestCase):
                 line["build_version"] = build_version
             argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
+            if artifact_revision:
+                argv[-2:] = ["mini-v2-vib"]
+                argv.extend(["--artifact-revision", artifact_revision])
             if build_version:
                 description = Path(temp) / "changes.json"
                 description.write_text(json.dumps({"mini-v2": "Исправление обычной Mini 1.2.", "mini-v2-vib": "Исправление только Mini 1.2 Vib."}))
@@ -87,11 +93,12 @@ class SelectedBoardPackagingTests(unittest.TestCase):
                     patch.object(package_firmware, "verify_embedded"):
                 package_firmware.main()
             load_identity.assert_called_once_with(build, line, "source", 18)
-            self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
-            for board in ("mini-v2", "mini-v2-vib"):
+            self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2-vib"} if artifact_revision else {"mini-v2", "mini-v2-vib"})
+            for board in (("mini-v2-vib",) if artifact_revision else ("mini-v2", "mini-v2-vib")):
                 manifest = json.loads((output / board / "manifest.json").read_text())
                 if build_version:
-                    self.assertTrue(manifest["release"].endswith("-dev" + build_version))
+                    self.assertTrue(manifest["release"].endswith("-dev" + build_version + ("-" + artifact_revision if artifact_revision else "")))
+                    if artifact_revision: self.assertEqual(manifest["artifact_revision"], artifact_revision)
                     self.assertEqual(manifest["build_version"], build_version)
                 elif release_series:
                     self.assertTrue(manifest["release"].endswith("-dev18-20261224"))
