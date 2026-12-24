@@ -2,6 +2,7 @@
 """Read and enforce the upstream pin for this MYBOX release line."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -17,8 +18,11 @@ def load_line():
         raise ValueError("Release line upstream tag/major mismatch")
     if not re.fullmatch(r"[a-f0-9]{40}", line["upstream_commit"]):
         raise ValueError("Invalid pinned upstream commit")
+    override = os.environ.get("MYBOX_BUILD_VERSION")
+    if override:
+        line["build_version"] = override
     if "build_version" in line:
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", line["build_version"]):
+        if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", line["build_version"]):
             raise ValueError("Invalid build semantic version")
     return line
 

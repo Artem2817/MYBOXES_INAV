@@ -9,6 +9,22 @@ from unittest.mock import patch
 import release_line
 
 class ReleaseLineTests(unittest.TestCase):
+    def test_workflow_semver_override_preserves_source_pin_and_file(self):
+        import os
+        source = release_line.ROOT / "release-line.json"
+        original = source.read_bytes()
+        baseline = release_line.load_line()
+        for version in ("1.0.1", "1.0.10"):
+            with patch.dict(os.environ, {"MYBOX_BUILD_VERSION": version}):
+                line = release_line.load_line()
+                self.assertEqual(line["build_version"], version)
+                self.assertEqual(line["upstream_commit"], baseline["upstream_commit"])
+                self.assertEqual(line["upstream_tag"], baseline["upstream_tag"])
+                self.assertEqual(source.read_bytes(), original)
+        for version in ("1.0", "01.0.1", "1.0.1;exit"):
+            with patch.dict(os.environ, {"MYBOX_BUILD_VERSION": version}), self.assertRaises(ValueError):
+                release_line.load_line()
+
     def test_expected_branch_and_wrong_major(self):
         line = release_line.load_line()
         release_line.check_ref(line, line["branch"])
