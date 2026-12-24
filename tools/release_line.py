@@ -17,6 +17,9 @@ def load_line():
         raise ValueError("Release line upstream tag/major mismatch")
     if not re.fullmatch(r"[a-f0-9]{40}", line["upstream_commit"]):
         raise ValueError("Invalid pinned upstream commit")
+    if "build_version" in line:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", line["build_version"]):
+            raise ValueError("Invalid build semantic version")
     return line
 
 def check_ref(line, ref):

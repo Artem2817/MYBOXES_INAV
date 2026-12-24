@@ -56,6 +56,16 @@ static bool myboxImuResponds(uint8_t index)
 
 #endif
 
+#ifdef USE_MYBOX_VIB
+void myboxHeaterOnImuSelection(uint8_t index)
+{
+    if (index != 1) {
+        myboxHeaterInhibitForReserve(&heaterControl);
+        if (heaterIO) IOLo(heaterIO);
+    }
+}
+#endif
+
 void myboxSensorsInit(void)
 {
 #ifdef USE_MYBOX_VIB
@@ -81,6 +91,9 @@ void myboxSensorsInit(void)
     IOInit(heaterIO, OWNER_SYSTEM, RESOURCE_OUTPUT, 0);
     IOConfigGPIO(heaterIO, IOCFG_OUT_PP);
     IOLo(heaterIO);
+#ifdef USE_MYBOX_VIB
+    myboxHeaterOnImuSelection(activeImu);
+#endif
 }
 
 bool myboxImuSample(uint8_t index, int16_t *temperatureDeciC)
@@ -103,7 +116,9 @@ void myboxSensorsUpdate(void)
     if (imuValid[activeImu]) imuTemperature[activeImu] = gyroGetTemperature();
     const uint8_t otherImu = 1U - activeImu;
     imuValid[otherImu] = myboxImuTemperature(otherImu, &imuTemperature[otherImu]);
-    const uint8_t heatedImu = 1; // Isolated ICM-45686, including after failover to slot 0.
+    const uint8_t heatedImu = 1; // Only the isolated ICM-45686 has a heater.
+    myboxHeaterOnImuSelection(activeImu);
+    imuValid[heatedImu] = imuValid[heatedImu] && activeImu == heatedImu && myboxImuIsHealthy();
 #else
     imuValid[activeImu] = myboxImuResponds(activeImu) && gyroReadTemperature();
     if (imuValid[activeImu]) imuTemperature[activeImu] = gyroGetTemperature();

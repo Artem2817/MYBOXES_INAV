@@ -88,6 +88,9 @@ jobs:
       - name: Test ArduPilot-compatible heater control
         run: python3 tools/check_heater_control.py upstream
 
+      - name: Test Vib heater interlock and physical GPIO writes
+        run: python3 tools/check_heater_interlock.py upstream
+
       - name: Test Mini v2 Vib IMU failover
         run: python3 tools/check_imu_failover.py upstream
 

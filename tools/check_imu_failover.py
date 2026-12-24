@@ -62,6 +62,9 @@ typedef struct{struct{int16_t raw[3];}accZero,accGain;float acc_temp_correction;
 static accelerometerConfig_t accConfig;
 static const accelerometerConfig_t*accelerometerConfig(void){return &accConfig;}
 static accelerometerConfig_t*accelerometerConfigMutable(void){return &accConfig;}
+static unsigned heaterSelections;
+static uint8_t heaterSelected;
+static void myboxHeaterOnImuSelection(uint8_t index){heaterSelections++;heaterSelected=index;}
 static unsigned refreshed;
 static void accRefreshCalibrationCoefficients(void){refreshed++;}
 static bool gyroIsCalibrationComplete(void){return nowUs>=2000000ULL;}
@@ -86,7 +89,7 @@ static void resetManager(unsigned selected,bool present,bool profiles){
  .scale=other==1?1.0f/16.4f:1.0f/32.8f,.gyroAlign=10+other};
  primaryAcc=(accDev_t){.busDev=&devices[selected],.imuSensorToUse=selected,.readFn=backendAcc,.acc_1G=2048,.accAlign=10+selected};
  spareAcc=(accDev_t){.busDev=&devices[other],.imuSensorToUse=other,.readFn=backendAcc,.acc_1G=2048,.accAlign=10+other};
- nowUs=0;flags=0;refreshed=0;
+ nowUs=0;flags=0;refreshed=0;heaterSelections=0;
  myboxImuAttach(&primary,&primaryAcc,&spare,&spareAcc,present);
  myboxImuStartCalibration();
 }
@@ -101,6 +104,7 @@ static void testSwitch(unsigned selected,bool profiles){
  assert(primary.gyroAlign==10+(int)reserve&&primaryAcc.accAlign==10+(int)reserve);
  for(unsigned a=0;a<3;a++)assert(fabsf(primary.gyroZero[a]-devices[reserve].gyroRaw[a])<.001f);
  assert(refreshed==1&&flags==ARMED&&myboxImuIsHealthy());
+ assert(heaterSelections==1&&heaterSelected==reserve);
  if(profiles)assert(accConfig.accZero.raw[0]==(int)(100*reserve));
  else assert(accConfig.accZero.raw[0]==0&&accConfig.accGain.raw[0]==4096);
  devices[selected].gyroOk=true;failFor(1000);assert(activeIndex==reserve&&switches==1);
