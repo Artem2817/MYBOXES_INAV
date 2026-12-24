@@ -42,13 +42,16 @@ class FirmwareHexTests(unittest.TestCase):
 
 
 class SelectedBoardPackagingTests(unittest.TestCase):
+    def test_current_generation_uses_independent_dev_tags(self):
+        self.package_selected(custom_build=True, release_series="20261224")
+
     def test_custom_build_directory_uses_its_hex_and_identity(self):
         self.package_selected(custom_build=True)
 
     def test_v2_release_does_not_read_or_package_v1(self):
         self.package_selected()
 
-    def package_selected(self, custom_build=False):
+    def package_selected(self, custom_build=False, release_series=None):
         with tempfile.TemporaryDirectory() as temp:
             checkout = Path(temp) / "checkout"
             build = Path(temp) / "custom-build" if custom_build else checkout / "build-mybox"
@@ -61,6 +64,8 @@ class SelectedBoardPackagingTests(unittest.TestCase):
                            record(0, 16, b"\0\0"), record(1, 0)]
                 (build / f"inav_9.1.0_{target}.hex").write_bytes(b"\n".join(content))
             line = {"upstream_tag": "9.1.0", "branch": "inav-9", "inav_major": 9}
+            if release_series:
+                line["release_series"] = release_series
             argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
             if custom_build:
@@ -75,5 +80,7 @@ class SelectedBoardPackagingTests(unittest.TestCase):
             self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
             for board in ("mini-v2", "mini-v2-vib"):
                 manifest = json.loads((output / board / "manifest.json").read_text())
+                if release_series:
+                    self.assertTrue(manifest["release"].endswith("-dev18-20261224"))
                 self.assertEqual(manifest["board"], board)
                 self.assertEqual(manifest["revision"], 18)

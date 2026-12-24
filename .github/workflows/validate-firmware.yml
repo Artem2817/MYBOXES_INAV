@@ -69,6 +69,7 @@ jobs:
       - name: Build all three targets
         env:
           JOBS: "4"
+          SOURCE_BRANCH: ${{ github.ref_name }}
           MYBOX_REVISION: ${{ inputs.revision || '0' }}
         run: bash build.sh upstream
 
