@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 #include "mybox_imu_failover.h"
+#include "mybox_sensors.h"
 #include "common/calibration.h"
 #include "common/vector.h"
 #include "config/parameter_group_ids.h"
@@ -165,13 +166,14 @@ static bool managedTemperature(gyroDev_t *device, int16_t *temperature);
 
 static void selectReserve(uint8_t index)
 {
-    // No I/O, flash write, sensor reset, mode change or actuator inhibition here.
+    // No flight actuator inhibition, flash write, sensor reset or mode change here.
     *servedGyro = sources[index].gyro;
     servedGyro->readFn = managedGyroRead;
     servedGyro->temperatureFn = managedTemperature;
     *servedAcc = sources[index].acc;
     servedAcc->readFn = managedAccRead;
     activeIndex = index;
+    myboxHeaterOnImuSelection(index);
     if (!myboxImuLoadAccCalibration(index)) {
         // No cross-sensor reuse of the primary trim. Use the backup's factory scale.
         accelerometerConfig_t *config = accelerometerConfigMutable();

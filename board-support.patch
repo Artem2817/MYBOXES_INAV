@@ -2111,7 +2111,7 @@ index 73c6591..050969c 100644
 +#ifdef USE_MYBOX_V2_SENSORS
 +    myboxHeaterStatus_t heater;
 +    myboxHeaterGetStatus(&heater);
-+    static const char *const heaterStates[] = { "OFF", "ACTIVE", "SENSOR ERROR", "TEMP LIMIT" };
++    static const char *const heaterStates[] = { "OFF", "ACTIVE", "SENSOR ERROR", "TEMP LIMIT", "RESERVE - HEATER OFF" };
 +    const int temperature = heater.temperatureDeciC;
 +    cliPrintLinef("MYBOX heater: target %u C, IMU %s%d.%d C, output %u.%u%%, GPIO %s, %s",
 +        heater.targetC, temperature < 0 ? "-" : "", abs(temperature) / 10, abs(temperature) % 10,

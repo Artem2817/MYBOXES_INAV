@@ -15,6 +15,7 @@ PG_DECLARE(myboxSensorConfig_t, myboxSensorConfig);
 
 #ifdef USE_MYBOX_VIB
 int8_t myboxActiveBarometerIndex(void);
+void myboxHeaterOnImuSelection(uint8_t index);
 #endif
 
 void myboxSensorsInit(void);

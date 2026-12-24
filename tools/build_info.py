@@ -65,7 +65,8 @@ def release_label(line, revision, dirty=False):
             raise ValueError('A DEV series requires an eight-digit generation and numbered revision')
         if not revision:
             return 'MYBOX local'+('+dirty' if dirty else '')
-        return f'MYBOX DEV {revision} [{series}]'
+        return (f"DEV {line['build_version']}"
+                if line.get('build_version') else f'MYBOX DEV {revision} [{series}]')
     return f'MYBOX r{revision}-dev' if revision else 'MYBOX local'+('+dirty' if dirty else '')
 
 
@@ -94,6 +95,8 @@ def collect(repo, line, revision=0, operator=None, epoch=None):
     }
     if not re.fullmatch(r'[a-f0-9]{40}', commit):
         raise ValueError('Expected a full MYBOX source commit')
+    if line.get('build_version'):
+        info.update(build_version=line['build_version'])
     header(info)
     return info
 
@@ -102,6 +105,8 @@ def load_verified(build_dir, line, commit, revision):
     info = json.loads((Path(build_dir) / 'mybox-build-info.json').read_text(encoding='utf-8'))
     expected = {'revision': revision, 'line': line['branch'], 'commit': commit,
                 'upstream_commit': line['upstream_commit'], 'upstream_release': line['upstream_tag']}
+    if line.get('build_version'):
+        expected['build_version'] = line['build_version']
     if revision:
         expected['branch'] = line.get('release_branch', line['branch'])
     if any(info.get(key) != value for key, value in expected.items()):

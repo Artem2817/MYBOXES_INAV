@@ -13,6 +13,7 @@ typedef enum {
     MYBOX_HEATER_ACTIVE,
     MYBOX_HEATER_INVALID_SENSOR,
     MYBOX_HEATER_TEMP_LIMIT,
+    MYBOX_HEATER_RESERVE,
 } myboxHeaterState_e;
 
 typedef struct {
@@ -27,6 +28,7 @@ typedef struct {
     uint8_t targetC;
     bool started;
     bool pinOn;
+    bool reserveInhibited;
     myboxHeaterState_e state;
 } myboxHeaterControl_t;
 
@@ -46,9 +48,21 @@ static inline void myboxHeaterReset(myboxHeaterControl_t *heater)
     heater->pinOn = false;
 }
 
+// Latched for this boot: fresh temperature cannot re-enable the module heater on reserve.
+static inline void myboxHeaterInhibitForReserve(myboxHeaterControl_t *heater)
+{
+    heater->reserveInhibited = true;
+    myboxHeaterReset(heater);
+    heater->state = MYBOX_HEATER_RESERVE;
+}
+
 static inline bool myboxHeaterControlUpdate(myboxHeaterControl_t *heater, uint32_t nowMs,
     bool valid, int16_t temperatureDeciC, uint8_t targetC)
 {
+    if (heater->reserveInhibited) {
+        myboxHeaterInhibitForReserve(heater);
+        return false;
+    }
     if (heater->targetC != targetC) {
         myboxHeaterReset(heater);
         heater->targetC = targetC;

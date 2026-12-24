@@ -96,6 +96,8 @@ def main():
         suffix = f"r{args.revision}-dev" if args.revision else "local-" + project_commit[:8]
         if line.get("release_series") and args.revision:
             suffix = f"dev{args.revision}-{line['release_series']}"
+        if line.get("build_version") and args.revision:
+            suffix = f"dev{line['build_version']}"
         tag = f"myboxh743-{board}-{version}-{suffix}"
         filename = f"inav_{version}_{target}.hex"
         source = build_dir / filename
@@ -118,6 +120,8 @@ def main():
             "bench_only": True, "image_size": image_size,
             "files": [{"name": filename, "size": len(content), "sha256": checksum}],
         }
+        if line.get("build_version"):
+            manifest["build_version"] = line["build_version"]
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         (output / "SHA256SUMS.txt").write_text(f"{checksum}  {filename}\n", encoding="utf-8")
         print(f"Verified {tag}: {filename}, {image_size} flash bytes", flush=True)

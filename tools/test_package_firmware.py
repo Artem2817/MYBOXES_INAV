@@ -42,6 +42,10 @@ class FirmwareHexTests(unittest.TestCase):
 
 
 class SelectedBoardPackagingTests(unittest.TestCase):
+    def test_semver_tags_for_current_and_next_build(self):
+        for version in ('1.0.0', '1.0.1'):
+            self.package_selected(release_series='20261224', build_version=version)
+
     def test_current_generation_uses_independent_dev_tags(self):
         self.package_selected(custom_build=True, release_series="20261224")
 
@@ -51,7 +55,7 @@ class SelectedBoardPackagingTests(unittest.TestCase):
     def test_v2_release_does_not_read_or_package_v1(self):
         self.package_selected()
 
-    def package_selected(self, custom_build=False, release_series=None):
+    def package_selected(self, custom_build=False, release_series=None, build_version=None):
         with tempfile.TemporaryDirectory() as temp:
             checkout = Path(temp) / "checkout"
             build = Path(temp) / "custom-build" if custom_build else checkout / "build-mybox"
@@ -66,6 +70,8 @@ class SelectedBoardPackagingTests(unittest.TestCase):
             line = {"upstream_tag": "9.1.0", "branch": "inav-9", "inav_major": 9}
             if release_series:
                 line["release_series"] = release_series
+            if build_version:
+                line["build_version"] = build_version
             argv = ["package_firmware.py", "--checkout", str(checkout), "--output", str(output),
                     "--revision", "18", "--boards", "mini-v2", "mini-v2-vib"]
             if custom_build:
@@ -80,7 +86,10 @@ class SelectedBoardPackagingTests(unittest.TestCase):
             self.assertEqual({p.name for p in output.iterdir()}, {"mini-v2", "mini-v2-vib"})
             for board in ("mini-v2", "mini-v2-vib"):
                 manifest = json.loads((output / board / "manifest.json").read_text())
-                if release_series:
+                if build_version:
+                    self.assertTrue(manifest["release"].endswith("-dev" + build_version))
+                    self.assertEqual(manifest["build_version"], build_version)
+                elif release_series:
                     self.assertTrue(manifest["release"].endswith("-dev18-20261224"))
                 self.assertEqual(manifest["board"], board)
                 self.assertEqual(manifest["revision"], 18)

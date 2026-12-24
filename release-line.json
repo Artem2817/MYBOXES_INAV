@@ -5,5 +5,6 @@
   "upstream_commit": "f1cd5c6f68838227ee4d23e97a44c017849cbb14",
   "configurator": "10.0",
   "release_series": "20261224",
-  "release_branch": "inav-10"
+  "release_branch": "inav-10",
+  "build_version": "1.0.0"
 }

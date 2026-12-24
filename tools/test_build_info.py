@@ -36,6 +36,13 @@ class BuildIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_info.release_label(self.line, 1)
 
+    def test_semantic_version_and_immutable_dev1_revision(self):
+        self.line.update(release_series='20261224', build_version='1.0.0')
+        info = self.identity(1)
+        self.assertEqual(info['release'], 'DEV 1.0.0')
+        self.assertEqual(info['build_version'], '1.0.0')
+        self.assertEqual(info['upstream_release'], '9.1.0')
+
     def test_exact_source_author_and_utc_are_embedded(self):
         info = self.identity()
         self.assertEqual(info['release'], 'MYBOX r20-dev')
